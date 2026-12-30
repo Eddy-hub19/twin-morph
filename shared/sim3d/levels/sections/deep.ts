@@ -92,7 +92,7 @@ export const pearl: Section = {
 export const abyss: Section = {
   id: "abyss",
   width: 22,
-  goal: "Нажмите плиты в бездне и заберитесь в кокон",
+  goal: "Нажмите плиты в бездне",
   entry: [1, 4, 11],
   build(k) {
     door(k, 0)
@@ -103,10 +103,10 @@ export const abyss: Section = {
     k.fill(14, 1, 3, 14, 11, 20, Rock)
     k.water(14, 3, 10, 14, 7, 13)
     k.gate("door", k.cells(14, 3, 10, 14, 7, 13), ["east", "west"])
-    k.cocoon(18, 4, 11, ["door"])
+    door(k, 21)
     k.crystal("far", 20, 10, 4, true)
     k.decor("coral", 18, 1, 16)
     k.hint(3, 4, 11, 4, "Нисходящий поток поможет спуститься. Замрите на плитах вдвоём.")
-    k.story("Бездна", "Там, внизу, ждёт следующий облик.", "wonder", 1, 4, [18, 4, 11])
+    k.story("Бездна", "Свет жемчужины разбудил и то, что спало внизу.", "wonder", 1, 4, [14, 5, 11])
   },
 }

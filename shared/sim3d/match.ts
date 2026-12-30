@@ -370,6 +370,8 @@ export class Match {
       const y = def.from.y + (def.to.y - def.from.y) * t
       const z = def.from.z + (def.to.z - def.from.z) * t
       if (def.crush && this.jammed(mover, x, y, z)) {
+        // Отпущенный камень ещё миг висит: из-под него успевают выбраться.
+        mover.wait = 0.8
         Object.assign(mover, { vx: 0, vy: 0, vz: 0 })
         continue
       }

@@ -6,6 +6,7 @@ import { anthill as anthillLevel } from "../../shared/sim3d/levels/anthill"
 import { deep as deepLevel } from "../../shared/sim3d/levels/deep"
 import { pond as pondLevel } from "../../shared/sim3d/levels/pond"
 import { roots as rootsLevel } from "../../shared/sim3d/levels/roots"
+import { tide as tideLevel } from "../../shared/sim3d/levels/tide"
 import { SIM_HZ } from "../../shared/sim3d/physics"
 import { createPair, type Pair } from "./harness"
 import { script, type Scripts } from "./scripts/common"
@@ -13,12 +14,14 @@ import { anthill } from "./scripts/anthill"
 import { deep } from "./scripts/deep"
 import { pond } from "./scripts/pond"
 import { roots } from "./scripts/roots"
+import { tide } from "./scripts/tide"
 
 const CHAPTERS: [ComposedLevel, Scripts][] = [
   [rootsLevel, roots],
   [anthillLevel, anthill],
   [pondLevel, pond],
   [deepLevel, deep],
+  [tideLevel, tide],
 ]
 
 const entry = (scripts: Scripts, id: string) => {

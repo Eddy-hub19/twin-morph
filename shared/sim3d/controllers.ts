@@ -56,7 +56,7 @@ export const CONTROLLERS: Partial<Record<Form, FormController>> = {
   ant: { shape: { halfWidth: 0.32, height: 0.6 }, speed: 4.4, climbSpeed: 3.8, jump: 6.8, swims: false, canDig: false, tongueRange: 0 },
   frog: { shape: { halfWidth: 0.34, height: 0.62 }, speed: 3.8, climbSpeed: 0, jump: 11, swims: true, canDig: false, tongueRange: 7 },
   fish: { shape: { halfWidth: 0.32, height: 0.55 }, speed: 3.6, climbSpeed: 0, jump: 5, swims: true, canDig: false, tongueRange: 0, swims3d: true, dashes: true },
-  crab: { shape: { halfWidth: 0.36, height: 0.5 }, speed: 4.2, climbSpeed: 0, jump: 6, swims: false, canDig: true, tongueRange: 0, sideways: true, carry: 0.85 },
+  crab: { shape: { halfWidth: 0.36, height: 0.5 }, speed: 4.2, climbSpeed: 0, jump: 7, swims: false, canDig: true, tongueRange: 0, sideways: true, carry: 0.85 },
 }
 
 export function getController(form: Form): FormController {

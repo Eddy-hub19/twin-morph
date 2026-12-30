@@ -12,7 +12,7 @@ const EMOTE_LABELS: Record<Emote, string> = { wave: "👋", help: "🆘", here: 
 /** Кому на таче нужна кнопка погружения. */
 const SWIMMERS: Form[] = ["frog", "fish"]
 /** Способность формы (кнопка F / X). */
-const ABILITY: Partial<Record<Form, string>> = { worm: "Рыть", frog: "Язык", fish: "Рывок" }
+const ABILITY: Partial<Record<Form, string>> = { worm: "Рыть", frog: "Язык", fish: "Рывок", crab: "Клешни" }
 
 function createClient(): GameClient {
   const code = new URLSearchParams(window.location.search).get("room")
@@ -191,7 +191,7 @@ function Session({ client }: { client: GameClient }) {
         {hud.downed && <div className={styles.panel}>Вас сбили! Напарник может помочь, удерживая «действие»</div>}
         {hud.reviveProgress > 0 && <progress value={hud.reviveProgress} />}
         {hud.cocoonProgress > 0 && hud.morphProgress === 0 && <progress value={hud.cocoonProgress} />}
-        {hud.complete && <div className={styles.panel}>Все готовые главы пройдены. «Глубина» и следующие превращения ещё в разработке.</div>}
+        {hud.complete && <div className={styles.panel}>Все готовые главы пройдены. Следующие превращения — «Нити» и дальше — ещё в разработке.</div>}
       </div>
 
       {hud.hint && !hud.complete && hud.morphProgress === 0 && <div className={styles.hint}>{hud.hint}</div>}

@@ -133,10 +133,10 @@ export class Kit {
     })
   }
   /** Смертельный объём над клетками x0..x1, z0..z1 высотой до y. */
-  public hazard(name: string, x0: number, z0: number, x1: number, z1: number, y = 0.6): void {
+  public hazard(name: string, x0: number, z0: number, x1: number, z1: number, y = 0.6, bottom = -1): void {
     this.out.hazards.push({
       id: this.id(name),
-      min: { x: this.dx + x0, y: -1 + this.dy, z: z0 },
+      min: { x: this.dx + x0, y: bottom + this.dy, z: z0 },
       max: { x: this.dx + x1 + 1, y: y + this.dy, z: z1 + 1 },
     })
   }
