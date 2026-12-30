@@ -1,12 +1,13 @@
 import * as T from "three";
 import { ant } from "./ant";
-import { worm } from "./worm";
+import { wormRig } from "./worm";
 import { frog } from "./frog";
 import {
   ball,
   colors,
   group,
   halo,
+  mesh,
   paint,
   shine,
   smooth,
@@ -18,7 +19,7 @@ export const duration = 8;
 export function twin(slot: number, form: Species, detail: number) {
   const root = new T.Group();
   const pivot = group(root);
-  const type = form === "worm" ? worm : form === "frog" ? frog : ant;
+  const type = form === "worm" ? wormRig : form === "frog" ? frog : ant;
   const model = type(
     form === "frog" ? [0x72c856, 0x35baa2][slot] : colors[slot],
     detail,
@@ -63,6 +64,14 @@ export function twin(slot: number, form: Species, detail: number) {
   );
   sparks.frustumCulled = false;
   root.add(sparks);
+  const brace = mesh(
+    root,
+    new T.TorusGeometry(0.44, 0.019, 6, 32),
+    new T.MeshBasicMaterial({ color: colors[slot] }),
+    0,
+    0.03,
+  );
+  brace.rotation.x = Math.PI / 2;
   const seed = group(root, 0, 0.65, 0);
   ball(
     seed,
@@ -107,6 +116,7 @@ export function twin(slot: number, form: Species, detail: number) {
         next.root.scale.set(emerge, emerge * (1 + glow * 0.3), emerge);
         if (next.root.visible) next.update(p, time, dt, glow);
       }
+      brace.visible = p.state === "brace";
       seed.visible = p.state === "carry" && p.showSeed !== false;
       shadow.visible = p.state !== "climb" && p.state !== "swim";
       sleep = smooth(sleep, Number(p.state === "sleep"), dt);

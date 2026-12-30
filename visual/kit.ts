@@ -10,6 +10,7 @@ export type Motion =
   | "morph"
   | "climb"
   | "carry"
+  | "brace"
   | "fall"
   | "jump"
   | "land"

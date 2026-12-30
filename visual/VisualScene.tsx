@@ -16,7 +16,7 @@ function motion(p: RenderPlayer): Motion {
   if (p.climbing) return "climb";
   if (p.carrying) return "carry";
   if (p.swimming) return "swim";
-  if (p.bracing) return "interaction";
+  if (p.bracing) return "brace";
   if (p.form === "frog" && !p.grounded && p.vy > 0) return "jump";
   if (p.digging) return "dig";
   if (!p.grounded && p.vy < -0.5) return "fall";
@@ -119,9 +119,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       if (!me) return;
       const other = frame.players.find((p) => !p.isLocal);
       for (const event of events) {
-        if (event.type === "metamorphosis") {
-          continue;
-        }
+        if (event.type === "metamorphosis") continue;
         const fx = effects[idx++ % effects.length];
         if ("cell" in event) {
           const { x, z } = view.world.size;
@@ -184,12 +182,14 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         first = false;
       }
       const desired = projected.copy(me);
-      if (other && glow > 0) desired.lerp(other, glow * 0.5);
+      if (other && Math.hypot(other.x - me.x, other.z - me.z) < 5)
+        desired.lerp(other, 0.28 + 0.22 * glow);
+      else if (other && glow > 0) desired.lerp(other, 0.5 * glow);
       desired.y += 0.26 + glow * 0.44;
       target.lerp(desired, 1 - Math.exp(-dt * 9));
       yaw = smooth(yaw, camera.getYaw(), dt, 9);
-      const bearing = yaw + glow * 0.8;
-      const distance = (outdoor ? 5.8 : 4.85) - 1.7 * glow;
+      const bearing = yaw + progress * Math.PI * 1.2;
+      const distance = (outdoor ? 6.4 : 5.35) - 1.7 * glow;
       cam.position.set(
         target.x - Math.sin(bearing) * distance * 0.65,
         target.y + distance * ((outdoor ? 0.77 : 0.78) - glow * 0.29),

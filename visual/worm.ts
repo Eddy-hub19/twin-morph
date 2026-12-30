@@ -1,7 +1,38 @@
 import * as T from "three";
-import { ball, eyes, group, line, mesh, paint, smooth, type Rig } from "./kit";
+import {
+  ball,
+  eyes,
+  group,
+  line,
+  mesh,
+  paint,
+  smooth,
+  type Rig,
+  type Pose as ModelPose,
+} from "./kit";
 
-export function worm(color: number, detail: number): Rig {
+// The earlier scene still imports this +X, half-scale adapter.
+export type Pose = Omit<ModelPose, "yaw"> & { facing: 1 | -1 };
+export function worm(color: number, detail: number) {
+  const root = new T.Group();
+  const model = wormRig(color, detail);
+  root.add(model.root);
+  model.root.scale.setScalar(2);
+  return {
+    root,
+    update(p: Pose, t: number, dt: number, glow: number) {
+      root.position.set(p.x, p.y, p.z);
+      root.rotation.y = (p.facing * Math.PI) / 2;
+      model.update(
+        { ...p, yaw: root.rotation.y, speed: p.speed * 3.6 },
+        t,
+        dt,
+        glow,
+      );
+    },
+  };
+}
+export function wormRig(color: number, detail: number): Rig {
   const root = new T.Group();
   const skin = paint(color, 0.39);
   const cream = paint(0xffdcad);
@@ -121,7 +152,8 @@ export function worm(color: number, detail: number): Rig {
     climb = 0,
     turn = 0,
     lastYaw = 0,
-    fall = 0;
+    fall = 0,
+    brace = 0;
   return {
     root,
     update(p, t, dt, glow) {
@@ -135,6 +167,7 @@ export function worm(color: number, detail: number): Rig {
       );
       climb = blend(climb, p.state === "climb" ? (p.pitch ?? 1) : 0);
       fall = blend(fall, Number(p.state === "fall"));
+      brace = blend(brace, Number(p.state === "brace"));
       const delta = Math.atan2(
         Math.sin(p.yaw - lastYaw),
         Math.cos(p.yaw - lastYaw),
@@ -151,7 +184,8 @@ export function worm(color: number, detail: number): Rig {
           0.025 * stride * Math.cos(phase) -
           dig * 0.056 +
           joy * 0.026 -
-          hit * 0.1,
+          hit * 0.1 -
+          brace * 0.055,
         0.024 + wave * Math.sin(phase),
       );
       head.rotation.y = turn * 0.34 + 0.11 * Math.sin(phase);
@@ -165,7 +199,7 @@ export function worm(color: number, detail: number): Rig {
       );
       skin.emissive.setRGB(glow * 0.9 + hit * 0.2, glow * 0.49, glow * 0.16);
       coat.emissive.copy(skin.emissive);
-      const stretch = 1 + fall * 0.08 - dig * 0.09;
+      const stretch = 1 + fall * 0.08 - dig * 0.09 - brace * 0.23;
       for (let i = 0; i < rings; i++) {
         const u = i / (rings - 1);
         const pulse = phase - u * 7;

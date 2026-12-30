@@ -26,6 +26,7 @@ export function objects(root: T.Group, view: GameView) {
     const g = place(p.position);
     const plate = mesh(g, new T.CylinderGeometry(0.57, 0.6, 0.13, 28), wood);
     const rim = hoop(g, gold, 0.55, 0.08);
+    if (p.heavy) hoop(g, wood, 0.41, 0.17);
     const light = shine(g, map, 0x58eeff, 0, 0.15, 0, 1.8);
     list.push(({ objects }, t, dt) => {
       const active = objects.pressedPlates.includes(p.id);
@@ -188,16 +189,19 @@ export function objects(root: T.Group, view: GameView) {
     const cell = gate.cells[0];
     if (!cell || gates.has(cell.x + ":" + cell.z)) continue;
     gates.add(cell.x + ":" + cell.z);
-    const g = group(root, cell.x + 0.5, cell.y, cell.z + 1);
-    for (let i = 0; i < 6; i++) {
-      const z = i * 0.32 - 0.8;
+    const width = Math.max(...gate.cells.map((c) => c.z)) - cell.z + 1;
+    const height = Math.max(...gate.cells.map((c) => c.y)) - cell.y + 1;
+    const g = group(root, cell.x + 0.5, cell.y, cell.z + width / 2);
+    const posts = width * 3;
+    for (let i = 0; i < posts; i++) {
+      const z = (i + 0.5) / 3 - width / 2;
       line(
         g,
         [
           [0, 0, z],
           [0.2, 0.62, z + 0.13],
           [-0.16, 1.3, z - 0.14],
-          [0.09, 2.7, z],
+          [0.09, height - 0.1, z],
         ],
         0.117,
         wood,
@@ -207,18 +211,18 @@ export function objects(root: T.Group, view: GameView) {
     list.push((frame, t, dt) => {
       const closed = view.world.get(cell.x, cell.y, cell.z) !== 0;
       const local = frame.players.find((p) => p.isLocal);
-      const height =
+      const visibility =
         local &&
         Math.hypot(local.x - g.position.x, local.z - g.position.z) < 2.9
           ? 0.36
           : 1;
-      g.scale.y = smooth(g.scale.y, closed ? height : 0, dt, 7);
+      g.scale.y = smooth(g.scale.y, closed ? visibility : 0, dt, 7);
       g.visible = g.scale.y > 0.02;
       light.material.opacity = 0.37 + 0.12 * Math.sin(t * 3);
     });
   }
   const cocoon = place(level.cocoon.position);
-  const shell = ball(cocoon, geo, milk, 0, 0.83, 0, 0.71, 0.86, 0.71);
+  const shell = ball(cocoon, geo, milk, 0, 0.83, 0, 0.71, 0.83, 0.71);
   const silk = paint(0xffc06e);
   for (let i = 0; i < 8; i++) {
     const wire = hoop(cocoon, silk, 0.72, 0.83);

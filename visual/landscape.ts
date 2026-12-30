@@ -16,8 +16,8 @@ export function landscape(root: T.Group, view: GameView) {
     paint(0x78ae36),
     level.form === "worm" ? 0 : 850,
   );
+  root.add(grass);
   if (grass.count) {
-    root.add(grass);
     const dummy = new T.Object3D();
     for (let i = 0; i < grass.count; i++) {
       const x = 1 + Math.random() * (world.size.x - 2);
@@ -25,6 +25,16 @@ export function landscape(root: T.Group, view: GameView) {
         (i % 2 ? 1 : -1) * (4.7 + Math.random() * 1.7) + world.size.z / 2;
       const h = 0.4 + Math.random() * 0.9;
       const y = level.form === "frog" ? 3 : 1;
+      const cell = world.get(Math.floor(x), y, Math.floor(z));
+      if (
+        cell !== Material.Air ||
+        world.get(Math.floor(x), y - 1, Math.floor(z)) === Material.Water
+      ) {
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        grass.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
       dummy.position.set(x, y + h * 0.42, z);
       dummy.scale.set(0.4, h, 0.6);
       dummy.rotation.z = 0.33 * Math.sin(i);
@@ -52,7 +62,7 @@ export function landscape(root: T.Group, view: GameView) {
 
   if (level.form === "ant") {
     for (const [x, z, stage] of [
-      [8, 6, "garden"],
+      [8, 9, "garden"],
       [24, 8, "garden"],
       [40, 8, "garden"],
       [58, 9, "garden"],
@@ -101,9 +111,11 @@ export function landscape(root: T.Group, view: GameView) {
       foam.instanceMatrix.needsUpdate = true;
     });
   }
+  const solids = new Map<string, T.Group>();
   for (const block of level.blocks) {
     const { size: s, position: p } = block;
     const g = group(root, p.x + s.x / 2, p.y + s.y / 2, p.z + s.z / 2);
+    solids.set(block.id, g);
     const rock = mesh(
       g,
       new T.DodecahedronGeometry(1, 1),
@@ -116,6 +128,32 @@ export function landscape(root: T.Group, view: GameView) {
   for (const mover of level.movers) {
     const { size: s, from: p } = mover;
     const g = group(root, p.x + s.x / 2, p.y + s.y / 2, p.z + s.z / 2);
+    solids.set(mover.id, g);
+    if (mover.crush) {
+      for (let j = 0; j < 6; j++) {
+        const stem = mesh(
+          g,
+          new T.CylinderGeometry(0.3, 0.19, s.y, 9),
+          wood,
+          0,
+          0,
+          ((j - 2.5) * s.z) / 6,
+        );
+        stem.rotation.z = 0.09 * Math.sin(j);
+        ball(
+          g,
+          geo,
+          mud,
+          0,
+          -s.y / 2 + 0.14,
+          stem.position.z,
+          0.35,
+          0.17,
+          0.39,
+        );
+      }
+      continue;
+    }
     for (let j = 0; j < 6; j++) {
       const log = mesh(
         g,
@@ -143,11 +181,20 @@ export function landscape(root: T.Group, view: GameView) {
       );
   return {
     update(frame: RenderFrame, time: number, dt: number) {
+      for (const solid of frame.solids) {
+        const g = solids.get(solid.id);
+        if (g)
+          g.position.set(
+            solid.x + solid.w / 2,
+            solid.y + solid.h / 2,
+            solid.z + solid.d / 2,
+          );
+      }
       const local = frame.players.find((p) => p.isLocal);
       if (!local) return;
       for (const area of areas)
         area.visible = Math.abs(local.x - area.position.x) < 16;
-      if (pool) pool.visible = Math.abs(local.x - 17) < 16;
+
       updates.forEach((fn) => fn(time));
       if (lake && pool && pool.visible) {
         const poses = frame.players.map((p) => ({

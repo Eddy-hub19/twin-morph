@@ -1,6 +1,6 @@
 "use client";
 import { Canvas } from "@react-three/fiber";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { VisualScene } from "@/visual/VisualScene";
 import { LEVELS } from "@/shared/sim3d/levels";
 import { createLevelWorld } from "@/shared/sim3d/world";
@@ -41,6 +41,19 @@ function preview(level: LevelDefinition, index: number): GameView {
     onEvent: () => () => {},
     frame: () => ({
       players,
+      solids: [
+        ...level.blocks.map((b) => ({ ...b, from: b.position })),
+        ...level.movers,
+      ].map((b) => ({
+        id: b.id,
+        ...b.from,
+        w: b.size.x,
+        h: b.size.y,
+        d: b.size.z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+      })),
       phase: "playing",
       carryables: level.carryables.map((i) => ({
         id: i.id,
@@ -73,12 +86,12 @@ export default function Campaign() {
   const [stage, setStage] = useState(0);
   const level = LEVELS[index];
   const view = useMemo(() => preview(level, stage), [level, stage]);
+  const yaw = useRef(Math.PI / 2);
   const camera = useMemo(() => {
-    let yaw = Math.PI / 2;
     return {
-      getYaw: () => yaw,
+      getYaw: () => yaw.current,
       setYaw: (value: number) => {
-        yaw = value;
+        yaw.current = value;
       },
     };
   }, []);
