@@ -92,7 +92,17 @@ export function objects(root: T.Group, view: GameView) {
         item.look === "egg" ? 0.24 : 0.17,
         0.17,
       );
-    } else if (item.heavy || item.look === "branch") {
+    } else if (item.look === "shell" || item.look === "stone") {
+      const shell = mesh(
+        g,
+        new T.DodecahedronGeometry(0.2, 1),
+        item.look === "shell" ? milk : wood,
+        0,
+        0.2,
+        0,
+      );
+      shell.scale.set(1.2, 0.8, 1);
+    } else if (item.heavy || item.look === "branch" || item.look === "log") {
       line(
         g,
         [
@@ -149,7 +159,13 @@ export function objects(root: T.Group, view: GameView) {
       g.visible = !!state;
       if (state) {
         g.position.copy(state);
-        if (item.heavy && !state.helperId) g.position.y += 0.12;
+        if (
+          item.heavy &&
+          !state.helperId &&
+          item.look !== "egg" &&
+          item.look !== "pearl"
+        )
+          g.position.y += 0.12;
         if (state.carrierId) {
           const carrier = frame.players.find((p) => p.id === state.carrierId);
           const helper = frame.players.find((p) => p.id === state.helperId);

@@ -32,6 +32,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const airborne = [false, false];
   const tongues = [0, 0];
   const aims = [new T.Vector3(), new T.Vector3()];
+  const pullTarget: (string | null)[] = [null, null];
   const updateObjects = objects(root, view);
   const actors = [0, 1].map((i) =>
     twin(
@@ -138,6 +139,10 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
           if (!player) continue;
           if (event.type === "tongue") {
             tongues[player.slot] = 0.45;
+            const target = frame.players.find(
+              (p) => p.id !== player.id && p.pullFor > 0 && event.hit,
+            );
+            pullTarget[player.slot] = target?.id ?? null;
             aims[player.slot].set(event.x, event.y + 0.26, event.z);
           }
           fx.glow.position.copy(player);
@@ -238,6 +243,11 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         airborne[slot] = !p.grounded && !p.swimming;
         landing[slot] = Math.max(0, landing[slot] - dt);
         tongues[slot] = Math.max(0, tongues[slot] - dt);
+        const pulled = frame.players.find(
+          (player) => player.id === pullTarget[slot],
+        );
+        if (pulled && tongues[slot] > 0)
+          aims[slot].set(pulled.x, pulled.y + 0.26, pulled.z);
         const state =
           tongues[slot] > 0
             ? "tongue"

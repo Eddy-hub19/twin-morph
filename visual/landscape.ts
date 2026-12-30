@@ -88,6 +88,25 @@ export function landscape(root: T.Group, view: GameView) {
     );
     ball(g, geo, moss, 0, 0, 0, 0.14);
   }
+  for (const groupRef of level.crumbles) {
+    if (groupRef.look !== "lilypad" && groupRef.look !== "web") continue;
+    for (const cell of groupRef.cells) {
+      const pad = ball(
+        root,
+        geo,
+        groupRef.look === "lilypad" ? moss : paint(0xd7e0e9),
+        cell.x + 0.5,
+        cell.y + 1.006,
+        cell.z + 0.5,
+        0.56,
+        0.038,
+        0.56,
+      );
+      updates.push(() => {
+        pad.visible = world.get(cell.x, cell.y, cell.z) !== Material.Air;
+      });
+    }
+  }
   const streams = (level.currents ?? []).map((current) => {
     const dots = new T.InstancedMesh(
       geo,
@@ -163,6 +182,29 @@ export function landscape(root: T.Group, view: GameView) {
     const { size: s, position: p } = block;
     const g = group(root, p.x + s.x / 2, p.y + s.y / 2, p.z + s.z / 2);
     solids.set(block.id, g);
+    if (
+      block.look === "lilypad" ||
+      block.look === "shell" ||
+      block.look === "seed"
+    ) {
+      const shell = ball(
+        g,
+        geo,
+        block.look === "lilypad"
+          ? moss
+          : block.look === "seed"
+            ? paint(0xd59c46)
+            : paint(0xebbb91),
+        0,
+        0,
+        0,
+        s.x * 0.5,
+        s.y * 0.5,
+        s.z * 0.5,
+      );
+      shell.castShadow = true;
+      continue;
+    }
     const rock = mesh(
       g,
       new T.DodecahedronGeometry(1, 1),
@@ -176,6 +218,23 @@ export function landscape(root: T.Group, view: GameView) {
     const { size: s, from: p } = mover;
     const g = group(root, p.x + s.x / 2, p.y + s.y / 2, p.z + s.z / 2);
     solids.set(mover.id, g);
+    if (mover.look === "leaf" || mover.look === "lilypad") {
+      const leaf = mesh(g, new T.CylinderGeometry(1, 0.91, 1, 24), moss);
+      leaf.scale.set(s.x / 2, s.y, s.z / 2);
+      leaf.castShadow = true;
+      for (let j = -1; j <= 1; j++)
+        line(
+          g,
+          [
+            [0, s.y * 0.5, 0],
+            [s.x * 0.2 * j, s.y * 0.53, s.z * 0.22],
+            [s.x * 0.32 * j, s.y * 0.51, s.z * 0.34],
+          ],
+          0.024,
+          wood,
+        );
+      continue;
+    }
     if (mover.crush || mover.look === "root") {
       for (let j = 0; j < 6; j++) {
         const stem = mesh(
