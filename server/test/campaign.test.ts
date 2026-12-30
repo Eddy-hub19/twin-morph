@@ -165,8 +165,24 @@ export function playAnthill(game: Pair) {
   goA(P(81, 11), "рычаг")
   press("a", INTERACT)
 
-  // 6. Кокон.
-  both(P(87, 13), P(88, 14), "в кокон")
+  // 6. Подъёмник. Первый запускает, оба едут на верхний ярус.
+  both(P(89, 11), P(93, 14), "к подъёмнику")
+  press("a", INTERACT)
+  run({ steer: P(93, 13), my: 1 }, {}, () => at("a", P(93, 13, 4)) && player("a").y >= 3.95, "на подъёмнике")
+  run({ steer: P(97, 13, 4) }, { steer: P(97, 14, 4) }, () => at("a", P(97, 13, 4)) && at("b", P(97, 14, 4)), "верхний этаж")
+
+  // 7. Кладка и защита входа.
+  both(P(100, 8, 4), P(100, 9, 4), "к кладке")
+  press("a", INTERACT)
+  press("b", INTERACT)
+  assert.ok(snapshot().carryables.find((c) => c.id === "brood")?.helperId)
+  both(P(105, 13, 4), P(105, 14, 4), "спасаем кладку")
+  press("a", INTERACT)
+  assert.ok(open("g-brood"))
+  both(P(109, 13, 4), P(109, 14, 4), "к сторожу")
+  both(P(113, 9, 4), P(113, 18, 4), "защита яслей")
+  assert.ok(open("g-guard"))
+  both(P(121, 13, 4), P(122, 14, 4), "в кокон")
   run(
     { buttons: INTERACT },
     { buttons: INTERACT },

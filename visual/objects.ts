@@ -80,7 +80,12 @@ export function objects(root: T.Group, view: GameView) {
   }
   for (const item of level.carryables) {
     const g = place(item.position);
-    if (item.heavy) {
+    if (item.id === "brood") {
+      for (let i = -1; i <= 1; i++) {
+        ball(g, geo, milk, 0, 0.1, i * 0.24, 0.14, 0.21, 0.13);
+      }
+      ball(g, geo, wood, 0, 0, 0, 0.26, 0.11, 0.49);
+    } else if (item.heavy) {
       line(
         g,
         [

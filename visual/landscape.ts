@@ -69,10 +69,13 @@ export function landscape(root: T.Group, view: GameView) {
       [73, 6, "nest"],
       [85, 9, "nursery"],
       [88, 18, "store"],
+      [100, 7, "nursery"],
+      [112, 20, "nest"],
+      [121, 7, "store"],
     ] as const) {
-      const g = area(x, 1, z);
+      const g = area(x, x >= 95 ? 4 : 1, z);
       if (stage === "garden") g.position.z += 2.4;
-      if (z === 18) g.rotation.y = Math.PI;
+      if (z >= 18) g.rotation.y = Math.PI;
       updates.push(garden(g, stage, 1, true));
     }
   }
