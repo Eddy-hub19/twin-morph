@@ -65,7 +65,12 @@ export function DevPanel({ client }: { client: GameClient }) {
   const level = LEVELS.find((l) => l.id === levelId)!
   return (
     // Клавиши, нажатые в панели, не должны управлять персонажем.
-    <div style={box} onKeyDown={(e) => e.stopPropagation()}>
+    <div
+      style={box}
+      onKeyDown={(e) => e.stopPropagation()}
+      // После клика по кнопке клавиши должны снова уходить в игру.
+      onClick={(e) => (e.target as HTMLElement).closest("button")?.blur()}
+    >
       <select
         value={levelId}
         onChange={(e) => {
