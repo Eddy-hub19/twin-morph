@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { LEVELS } from "../../shared/sim3d/levels"
+import { anthill } from "../../shared/sim3d/levels/anthill"
 import { roots } from "../../shared/sim3d/levels/roots"
 import { EMPTY, rooms } from "../../shared/sim3d/levels/kit"
 import { Match } from "../../shared/sim3d/match"
@@ -112,17 +113,20 @@ test("камень не загнать за плиту, а уроненное в
   const match = new Match("anthill", 1)
   const save = match.serialize()
   // Лист лежит прямо в ручье — как после падения с ним.
-  const sunk = save.carryables.map((c) => (c.id === "leaf-1" ? { ...c, x: 24.5, y: 0, z: 10.5 } : c))
+  const home = anthill.carryables.find((c) => c.id === "stream.leaf-1")!
+  const stream = anthill.hazards.find((h) => h.id === "stream.water")!
+  const sunk = save.carryables.map((c) => (c.id === home.id ? { ...c, x: stream.min.x + 1, y: 0, z: stream.min.z + 1 } : c))
   const restored = Match.restore({ ...save, carryables: sunk })
   restored.tick(new Map())
-  const leaf = restored.takeSnapshot().carryables.find((c) => c.id === "leaf-1")!
-  assert.deepEqual([leaf.x, leaf.z], [12.5, 19.5])
-  const pebble = LEVELS.find((l) => l.id === "anthill")!.blocks[0]
-  assert.equal(pebble.limit?.[1], 74)
+  const leaf = restored.takeSnapshot().carryables.find((c) => c.id === home.id)!
+  assert.deepEqual([leaf.x, leaf.z], [home.position.x, home.position.z])
+  const pebble = anthill.blocks.find((b) => b.id === "gate.pebble")!
+  assert.equal(pebble.limit?.[1], anthill.plates.find((p) => p.id.startsWith("gate."))!.position.x - 0.5)
 })
 
 test("с восточной стороны уступа всегда есть дорога назад", () => {
   const climbable = new Set<number>([Material.Soil])
   assert.ok(climbable.has(createLevelWorld(LEVELS[0], 1).get(shift("ladder") + 72, 2, 15)))
-  assert.ok(climbable.has(createLevelWorld(LEVELS[1], 1).get(66, 2, 13)))
+  const bark = anthill.sections.find((s) => s.id === "bark")!
+  assert.ok(climbable.has(createLevelWorld(anthill, 1).get(bark.x - bark.base + 66, 2, 13)))
 })

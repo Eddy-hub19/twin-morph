@@ -80,7 +80,19 @@ export function objects(root: T.Group, view: GameView) {
   }
   for (const item of level.carryables) {
     const g = place(item.position);
-    if (item.heavy) {
+    if (item.look === "egg" || item.look === "pearl" || item.look === "crumb") {
+      ball(
+        g,
+        geo,
+        item.look === "crumb" ? gold : milk,
+        0,
+        0.16,
+        0,
+        0.17,
+        item.look === "egg" ? 0.24 : 0.17,
+        0.17,
+      );
+    } else if (item.heavy || item.look === "branch") {
       line(
         g,
         [
@@ -101,7 +113,11 @@ export function objects(root: T.Group, view: GameView) {
         0.045,
         wood,
       );
-    } else if (item.id.startsWith("leaf")) {
+    } else if (
+      item.look === "leaf" ||
+      item.look === "lilypad" ||
+      (!item.look && item.id.startsWith("leaf"))
+    ) {
       ball(g, geo, paint(0x68c455), 0, 0.08, 0, 0.39, 0.057, 0.22);
       line(
         g,
@@ -251,6 +267,14 @@ export function objects(root: T.Group, view: GameView) {
     ball(g, geo, shell, 0, 0.34, -0.06, 0.33, 0.25, 0.36);
     ball(g, geo, wood, 0, 0.28, 0.22, 0.22, 0.16, 0.17);
     const legs: T.Group[] = [];
+    if (e.kind === "pike") {
+      ball(g, geo, teal, 0, 0.31, -0.16, 0.17, 0.2, 0.49);
+      ball(g, geo, gold, 0, 0.35, -0.56, 0.063, 0.21, 0.17);
+    }
+    if (e.kind === "centipede")
+      for (let i = 1; i <= 6; i++) {
+        ball(g, geo, shell, 0, 0.28, -i * 0.17, 0.19, 0.16, 0.2);
+      }
     for (const s of [-1, 1]) {
       ball(g, geo, eyes, s * 0.108, 0.33, 0.35, 0.051);
       line(
@@ -263,7 +287,10 @@ export function objects(root: T.Group, view: GameView) {
         0.018,
         gold,
       );
-      for (let i = 0; i < 3; i++) {
+      if (e.kind === "dragonfly")
+        ball(g, geo, milk, s * 0.4, 0.36, -0.08, 0.43, 0.04, 0.17);
+      if (e.kind === "pike" || e.kind === "dragonfly") continue;
+      for (let i = 0; i < (e.kind === "spider" ? 4 : 3); i++) {
         const leg = group(g, s * 0.175, 0.23, 0.17 - i * 0.16);
         line(
           leg,
@@ -284,7 +311,9 @@ export function objects(root: T.Group, view: GameView) {
       if (!state) return;
       g.position.copy(state);
       g.rotation.y = state.yaw;
-      const sleep = e.calmedBy && objects.latched.includes(e.calmedBy);
+      const sleep =
+        state.stunned || (e.calmedBy && objects.latched.includes(e.calmedBy));
+      g.rotation.z = state.stunned ? 0.42 : 0;
       g.scale.y = smooth(g.scale.y, sleep ? 0.55 : 1, dt);
       eyes.emissive.set(state.alert ? 0xff3500 : 0);
       shell.emissive.set(state.alert ? 0x61100e : 0);

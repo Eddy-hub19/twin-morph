@@ -1,8 +1,8 @@
 import * as T from "three";
 import type { GameView, RenderFrame } from "@/game3d/contracts/visual";
 import { garden } from "./garden";
-import { pond } from "./pond";
-import { ball, group, mesh, paint, type Pose } from "./kit";
+import { decoration } from "./decoration";
+import { ball, group, mesh, paint, line } from "./kit";
 import { Material } from "@/shared/sim3d/voxel";
 
 export function landscape(root: T.Group, view: GameView) {
@@ -14,7 +14,7 @@ export function landscape(root: T.Group, view: GameView) {
   const grass = new T.InstancedMesh(
     new T.ConeGeometry(0.1, 1, 5),
     paint(0x78ae36),
-    level.form === "worm" ? 0 : 850,
+    level.form === "worm" || level.form === "fish" ? 0 : 850,
   );
   root.add(grass);
   if (grass.count) {
@@ -24,7 +24,12 @@ export function landscape(root: T.Group, view: GameView) {
       const z =
         (i % 2 ? 1 : -1) * (4.7 + Math.random() * 1.7) + world.size.z / 2;
       const h = 0.4 + Math.random() * 0.9;
-      const y = level.form === "frog" ? 3 : 1;
+      let y = 1;
+      while (
+        y < world.size.y &&
+        world.get(Math.floor(x), y, Math.floor(z)) !== Material.Air
+      )
+        y++;
       const cell = world.get(Math.floor(x), y, Math.floor(z));
       if (
         cell !== Material.Air ||
@@ -57,29 +62,75 @@ export function landscape(root: T.Group, view: GameView) {
     areas.push(g);
     return g;
   };
-  const pool = level.form === "frog" ? area(17, 2.94, 12) : null;
-  const lake = pool ? pond(pool, 1, true) : null;
-
-  if (level.form === "ant") {
-    for (const [x, z, stage] of [
-      [8, 9, "garden"],
-      [24, 8, "garden"],
-      [40, 8, "garden"],
-      [58, 9, "garden"],
-      [73, 6, "nest"],
-      [85, 9, "nursery"],
-      [88, 18, "store"],
-    ] as const) {
-      const g = area(x, 1, z);
-      if (stage === "garden") g.position.z += 2.4;
-      if (z === 18) g.rotation.y = Math.PI;
-      updates.push(garden(g, stage, 1, true));
-    }
+  for (const { kind, position: p } of level.decor ?? []) {
+    const g = area(p.x, p.y, p.z);
+    if (
+      kind === "garden" ||
+      kind === "nest" ||
+      kind === "nursery" ||
+      kind === "store"
+    ) {
+      updates.push(garden(g, kind, 1, true));
+    } else decoration(g, kind);
   }
+  for (const { position: p } of level.anchors ?? []) {
+    const g = area(p.x, p.y, p.z);
+    line(
+      g,
+      [
+        [0, -1, 0],
+        [0.12, -0.46, 0],
+        [0, 0, 0],
+        [0.14, 0.17, 0.04],
+      ],
+      0.083,
+      wood,
+    );
+    ball(g, geo, moss, 0, 0, 0, 0.14);
+  }
+  const streams = (level.currents ?? []).map((current) => {
+    const dots = new T.InstancedMesh(
+      geo,
+      new T.MeshBasicMaterial({
+        color: 0x88eced,
+        transparent: true,
+        opacity: 0.65,
+      }),
+      64,
+    );
+    root.add(dots);
+    const dummy = new T.Object3D();
+    const { min, max, flow } = current;
+    const direction = new T.Vector3().copy(flow).normalize();
+    dummy.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), direction);
+    return (frame: RenderFrame, t: number) => {
+      dots.visible = frame.objects.flows.includes(current.id);
+      if (!dots.visible) return;
+      const fraction = (a: number) => a - Math.floor(a);
+      for (let i = 0; i < dots.count; i++) {
+        dummy.position.set(
+          min.x +
+            (max.x - min.x) *
+              fraction(i * 0.47 + (t * flow.x) / Math.max(0.01, max.x - min.x)),
+          min.y +
+            (max.y - min.y) *
+              fraction(i * 0.17 + (t * flow.y) / Math.max(0.01, max.y - min.y)),
+          min.z +
+            (max.z - min.z) *
+              fraction(i * 0.31 + (t * flow.z) / Math.max(0.01, max.z - min.z)),
+        );
+        dummy.scale.set(0.02, 0.02, 0.13);
+        dummy.updateMatrix();
+        dots.setMatrixAt(i, dummy.matrix);
+      }
+      dots.instanceMatrix.needsUpdate = true;
+    };
+  });
   for (const hazard of level.hazards) {
     const { min, max } = hazard;
     const isWater = world.get(min.x, 0, min.z) === Material.Water;
-    const water = paint(isWater ? 0x2c9baa : 0x803b29, 0.18);
+    if (isWater) continue;
+    const water = paint(0x803b29, 0.18);
     const surface = mesh(
       root,
       new T.PlaneGeometry(max.x - min.x, max.z - min.z),
@@ -89,11 +140,7 @@ export function landscape(root: T.Group, view: GameView) {
       (min.z + max.z) / 2,
     );
     surface.rotation.x = -Math.PI / 2;
-    const foam = new T.InstancedMesh(
-      geo,
-      paint(isWater ? 0x83e4df : 0xdf933a),
-      42,
-    );
+    const foam = new T.InstancedMesh(geo, paint(0xdf933a), 42);
     root.add(foam);
     const dummy = new T.Object3D();
     updates.push((t) => {
@@ -119,7 +166,7 @@ export function landscape(root: T.Group, view: GameView) {
     const rock = mesh(
       g,
       new T.DodecahedronGeometry(1, 1),
-      block.id === "log-step" ? wood : mud,
+      block.look === "log" ? wood : mud,
     );
     rock.scale.set(s.x * 0.58, s.y * 0.57, s.z * 0.58);
     rock.castShadow = true;
@@ -129,7 +176,7 @@ export function landscape(root: T.Group, view: GameView) {
     const { size: s, from: p } = mover;
     const g = group(root, p.x + s.x / 2, p.y + s.y / 2, p.z + s.z / 2);
     solids.set(mover.id, g);
-    if (mover.crush) {
+    if (mover.crush || mover.look === "root") {
       for (let j = 0; j < 6; j++) {
         const stem = mesh(
           g,
@@ -165,22 +212,37 @@ export function landscape(root: T.Group, view: GameView) {
       log.scale.set(s.x / 3, 1, s.y * 2);
     }
   }
-  const collapse = level.chases?.length ? group(root) : null;
-  if (collapse)
-    for (let i = 0; i < 36; i++)
-      ball(
-        collapse,
-        geo,
-        mud,
-        Math.sin(i * 1.7) * 0.29,
-        0.7 + Math.cos(i) * 0.43,
-        11 + i * 0.28,
-        0.63,
-        0.77,
-        0.76,
-      );
+  const fronts = (level.chases ?? []).map((chase) => {
+    const g = group(root);
+    const { min, max, axis } = chase;
+    const front = mesh(
+      g,
+      new T.PlaneGeometry(
+        max.z - min.z,
+        axis === "x" ? max.y - min.y : max.x - min.x,
+      ),
+      new T.MeshStandardMaterial({
+        color: axis === "x" ? 0x945843 : 0x2790bd,
+        transparent: true,
+        opacity: 0.75,
+        side: T.DoubleSide,
+      }),
+    );
+    front.rotation.y = Math.PI / 2;
+    if (axis === "y") front.rotation.z = Math.PI / 2;
+    g.position.set(
+      (min.x + max.x) / 2,
+      (min.y + max.y) / 2,
+      (min.z + max.z) / 2,
+    );
+    return (frame: RenderFrame) => {
+      const state = frame.objects.chase;
+      g.visible = state?.id === chase.id;
+      if (state && g.visible) g.position[axis] = state.front;
+    };
+  });
   return {
-    update(frame: RenderFrame, time: number, dt: number) {
+    update(frame: RenderFrame, time: number) {
       for (const solid of frame.solids) {
         const g = solids.get(solid.id);
         if (g)
@@ -196,23 +258,8 @@ export function landscape(root: T.Group, view: GameView) {
         area.visible = Math.abs(local.x - area.position.x) < 16;
 
       updates.forEach((fn) => fn(time));
-      if (lake && pool && pool.visible) {
-        const poses = frame.players.map((p) => ({
-          ...p,
-          state: p.swimming ? "swim" : "idle",
-          x: p.x - 17,
-          z: p.z - 12,
-        })) as Pose[];
-        if (poses.length === 1) poses.push({ ...poses[0], state: "idle" });
-        lake.update(time, dt, poses);
-      }
-      if (collapse) {
-        collapse.visible = frame.objects.chaseX !== null;
-        collapse.position.x = frame.objects.chaseX ?? 0;
-      }
-    },
-    dispose() {
-      lake?.dispose();
+      streams.forEach((fn) => fn(frame, time));
+      fronts.forEach((fn) => fn(frame));
     },
   };
 }

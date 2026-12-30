@@ -84,10 +84,20 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
     z: number;
     parent: T.Group;
     ground: T.Mesh;
+    water: T.Mesh;
     instances: T.InstancedMesh[];
     cache: Uint8Array;
     cut: number;
   }[] = [];
+  const liquid = new T.MeshPhongMaterial({
+    color: 0x259aaf,
+    specular: 0xd0ffff,
+    shininess: 65,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
   const rock = new T.DodecahedronGeometry(1);
   const gem = new T.CylinderGeometry(0.02, 0.105, 0.52, 5);
   const crystal = paint(0x63fff2);
@@ -117,6 +127,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
       const parent = group(root);
       const ground = mesh(parent, new T.BufferGeometry(), surface);
       ground.receiveShadow = true;
+      const water = mesh(parent, new T.BufferGeometry(), liquid);
       const instances = [rock, gem, mushroom, mushroom, branch].map(
         (shape, i) => {
           const m = new T.InstancedMesh(
@@ -135,6 +146,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
         z,
         parent,
         ground,
+        water,
         instances,
         cache: new Uint8Array(10 * 10 * size.y),
         cut: -1,
@@ -142,16 +154,27 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
     }
   let version = -1,
     lastCut = -1;
-  let lastX = -1, lastZ = -1;
+  let lastX = -1,
+    lastZ = -1;
   return (cut: number, focusX = 0, focusZ = 0) => {
-    const cx = Math.floor(focusX / chunkSize), cz = Math.floor(focusZ / chunkSize);
-    if (version === world.version && cut === lastCut && lastX === cx && lastZ === cz) return;
-    lastX = cx; lastZ = cz;
+    const cx = Math.floor(focusX / chunkSize),
+      cz = Math.floor(focusZ / chunkSize);
+    if (
+      version === world.version &&
+      cut === lastCut &&
+      lastX === cx &&
+      lastZ === cz
+    )
+      return;
+    lastX = cx;
+    lastZ = cz;
     version = world.version;
     lastCut = cut;
     for (const c of chunks) {
       // Keep nearby chunks warm and avoid rebuilding the entire map on every jump.
-      const near = Math.abs(c.x / chunkSize - cx) <= 2 && Math.abs(c.z / chunkSize - cz) <= 2;
+      const near =
+        Math.abs(c.x / chunkSize - cx) <= 2 &&
+        Math.abs(c.z / chunkSize - cz) <= 2;
       c.parent.visible = near;
       if (!near) {
         c.cut = -1;
@@ -171,6 +194,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
           }
       if (!dirty) continue;
       c.cut = cut;
+      const waterVertices: number[] = [];
       const positions: number[] = [],
         colors: number[] = [],
         uv: number[] = [],
@@ -199,7 +223,19 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
         for (let z = c.z; z < Math.min(size.z, c.z + 8); z++)
           for (let x = c.x; x < Math.min(size.x, c.x + 8); x++) {
             const id = world.get(x, y, z);
-            if (!id || id === Material.Water) continue;
+            if (!id) continue;
+            if (id === Material.Water) {
+              for (let f = 0; f < 6; f++) {
+                const [dx, dy, dz] = offsets[f];
+                if (world.get(x + dx, y + dy, z + dz) !== Material.Air)
+                  continue;
+                for (const i of [0, 1, 2, 0, 2, 3]) {
+                  const [a, b, d] = sides[f][i];
+                  waterVertices.push(x + a, y + b - 0.025, z + d);
+                }
+              }
+              continue;
+            }
             const noise = Math.sin(
               x * 17.34 +
                 z * 24.67 +
@@ -302,6 +338,14 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
                 add(0, x + 0.37, y + 1.01, z + 0.59, 0.09, 0.07, 0.12, noise);
             }
           }
+      const liquidGeometry = new T.BufferGeometry();
+      liquidGeometry.setAttribute(
+        "position",
+        new T.Float32BufferAttribute(waterVertices, 3),
+      );
+      liquidGeometry.computeVertexNormals();
+      c.water.geometry.dispose();
+      c.water.geometry = liquidGeometry;
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
       geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
