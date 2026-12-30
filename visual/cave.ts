@@ -6,6 +6,7 @@ export function cave(scene: T.Scene, quality: number) {
   const range = (min: number, max: number) => min + (max - min) * random();
   const soil = new T.MeshStandardMaterial({
     vertexColors: true,
+    roughness: 0.51,
     side: T.DoubleSide,
   });
   const wall = new T.BufferGeometry();
@@ -15,6 +16,8 @@ export function cave(scene: T.Scene, quality: number) {
   const colors = new Float32Array(coords.length);
   const indices = [];
   const radii = new Float32Array(rows).fill(3.3);
+  for (let i = 0; i < rows; i++)
+    radii[i] = 2.9 + 1.3 * Math.cos(i * 0.053) + 0.42 * Math.sin(i * 0.1);
   const noise = new Float32Array(rows * sides);
   const color = new T.Color();
   for (let i = 0; i < rows; i++)
@@ -23,7 +26,7 @@ export function cave(scene: T.Scene, quality: number) {
       noise[n] = range(-0.045, 0.045);
       color
         .set(j < 18 ? "#946044" : "#513049")
-        .multiplyScalar(range(0.75, 1.2))
+        .multiplyScalar(range(0.68, 1.13))
         .toArray(colors, n * 3);
       if (i && j)
         indices.push(n - sides - 1, n - 1, n, n - sides - 1, n, n - sides);
@@ -46,7 +49,7 @@ export function cave(scene: T.Scene, quality: number) {
           n,
           x,
           r * (1 - Math.cos(angle)) * 0.62 * Math.min(1, angle * angle),
-          1.6 -
+          1.25 -
             r * Math.sin(angle) +
             Math.max(0, 10 - j) * 1.6 +
             Math.max(0, angle - 3.14) * 5,
@@ -75,6 +78,12 @@ export function cave(scene: T.Scene, quality: number) {
       ),
     );
     path.points[0].y = -0.3;
+    const branch = new T.CatmullRomCurve3([
+      path.points[2],
+      path.points[2].clone().add(new T.Vector3(0.42, -0.71, 0.17)),
+      path.points[2].clone().add(new T.Vector3(0.83, -1.6, 0.13)),
+    ]);
+    objects.add(new T.Mesh(new T.TubeGeometry(branch, 14, 0.046, 6), bark));
     const root = new T.Mesh(
       new T.TubeGeometry(path, 32, range(0.07, 0.19), 8),
       bark,
@@ -85,8 +94,8 @@ export function cave(scene: T.Scene, quality: number) {
   const stones = new T.InstancedMesh(rock, mat(0x80505a), 240);
   const dummy = new T.Object3D();
   for (let i = 0; i < stones.count; i++) {
-    const size = range(0.035, 0.32);
-    dummy.position.set(range(-12, 12), 0.05, range(-1.72, 1.4));
+    const size = range(0.015, 0.18);
+    dummy.position.set(range(-12, 12), 0.03, range(-1.72, 1.4));
     dummy.scale.set(size, size * 0.65, size * 0.87);
     dummy.rotation.y = range(0, 6);
     dummy.updateMatrix();
@@ -108,7 +117,7 @@ export function cave(scene: T.Scene, quality: number) {
   const cream = mat(0xffd39b);
   const coral = mat(0xff6943);
   coral.emissive.set(0x802018);
-  const gem = new T.CylinderGeometry(0.01, 0.14, 0.73, 5);
+  const gem = new T.CylinderGeometry(0.01, 0.105, 0.73, 5);
   const ice = mat(0x66fff3);
   ice.emissive.set(0x148a99);
   const halo = new T.SpriteMaterial({
@@ -149,9 +158,9 @@ export function cave(scene: T.Scene, quality: number) {
       }
       objects.add(mushroom);
       const crystal = new T.Mesh(gem, ice);
-      crystal.position.set(x - 1 + j * 0.13, 0.44, -0.87);
-      crystal.rotation.z = (j - 1) * 0.54;
-      crystal.scale.y = range(1.5, 2.5);
+      crystal.position.set(x - 1 + j * 0.13, 0.35, -0.87);
+      crystal.rotation.z = (1 - j) * 0.54;
+      crystal.scale.y = range(1.0, 1.8);
       objects.add(crystal);
     }
     const glow = new T.Sprite(halo);
@@ -159,6 +168,18 @@ export function cave(scene: T.Scene, quality: number) {
     glow.scale.setScalar(2.4);
     objects.add(glow);
   }
+  const water = new T.InstancedMesh(
+    new T.SphereGeometry(1, 8, 6),
+    new T.MeshPhongMaterial({
+      color: 0x9ae8ff,
+      specular: 0xffffff,
+      shininess: 80,
+      transparent: true,
+      opacity: 0.8,
+    }),
+    32,
+  );
+  scene.add(water);
   const dust = new T.BufferGeometry();
   const count = quality * 100 + 100;
   const particles = new Float32Array(count * 3);
@@ -206,6 +227,14 @@ export function cave(scene: T.Scene, quality: number) {
       b.velocity.set(range(-1, 1), range(0.5, 2), range(-1, 1));
     },
     update(time: number, dt: number) {
+      for (let i = 0; i < water.count; i++) {
+        const u = (time * 0.42 + i * 0.73) % 1;
+        dummy.position.set(i * 0.52 - 8, 3.5 * (1 - u * u), -0.9);
+        dummy.scale.set(0.023, 0.025 + 0.038 * u, 0.023);
+        dummy.updateMatrix();
+        water.setMatrixAt(i, dummy.matrix);
+      }
+      water.instanceMatrix.needsUpdate = true;
       motes.position.y = 0.15 * Math.sin(time * 0.55);
       motes.position.x = 0.3 * Math.cos(time * 0.3);
       halo.opacity = 0.32 + 0.09 * Math.sin(time * 2);

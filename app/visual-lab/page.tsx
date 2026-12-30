@@ -1,48 +1,122 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { createEngine, type Frame } from "@/visual/engine";
-import type { Pose } from "@/visual/worm";
+import { createEngine, type Stage, type Frame } from "@/visual/engine";
+import { type Motion, type Pose } from "@/visual/kit";
+import { duration } from "@/visual/twin";
+
+const stages = {
+  cave: "Корни",
+  garden: "Сад",
+  nest: "Муравейник",
+  pond: "Пруд",
+};
+const actions: Record<Stage, Motion[]> = {
+  cave: [
+    "idle",
+    "movement",
+    "dig",
+    "climb",
+    "carry",
+    "damage",
+    "sleep",
+    "morph",
+  ],
+  garden: [
+    "idle",
+    "movement",
+    "sprint",
+    "carry",
+    "interaction",
+    "fall",
+    "climb",
+  ],
+  nest: ["idle", "movement", "sprint", "carry", "interaction", "fall", "climb"],
+  pond: ["idle", "jump", "swim", "tongue"],
+};
+const labels: Partial<Record<Motion, string>> = {
+  idle: "Покой",
+  movement: "Движение",
+  dig: "Рытьё",
+  climb: "Лазание",
+  carry: "Переноска",
+  damage: "Удар",
+  sleep: "Сон",
+  morph: "Метаморфоза",
+  sprint: "Бег",
+  interaction: "Взаимодействие",
+  fall: "Падение",
+  jump: "Прыжок",
+  swim: "Плавание",
+  tongue: "Язык",
+};
 
 export default function Lab() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [quality, setQuality] = useState(2);
+  const [stage, setStage] = useState<Stage>("cave");
   const [focus, setFocus] = useState<Frame["focus"]>("pair");
-  const [state, setState] = useState<Pose["state"]>("movement");
-  const controls = useRef({ focus, state });
+  const [motion, setMotion] = useState<Motion>("movement");
+  const controls = useRef({ motion, focus });
   useEffect(() => {
-    controls.current = { focus, state };
-  }, [focus, state]);
+    controls.current = { motion, focus };
+  }, [motion, focus]);
   useEffect(() => {
-    const engine = createEngine(canvas.current!, quality);
+    const engine = createEngine(canvas.current!, quality, stage);
     let id = 0,
       last = performance.now(),
       time = 0,
-      phase = 0;
+      phase = 0,
+      elapsed = 0,
+      previous: Motion = "idle";
     function tick(now: number) {
       const dt = Math.min(0.08, (now - last) / 1000);
       last = now;
       time += dt;
-      const { state, focus } = controls.current;
-      const moving = ["movement", "sprint", "dig"].includes(state);
-      const speed = state === "sprint" ? 1.6 : state === "dig" ? 0.6 : 1;
-      if (moving) phase += dt * speed * 0.45;
-      const x = 4 * Math.sin(phase);
-      const facing = Math.cos(phase) > 0 ? 1 : -1;
+      const { motion, focus } = controls.current;
+      if (previous !== motion) {
+        elapsed = 0;
+        previous = motion;
+      }
+      elapsed += dt;
+      const speed =
+        motion === "sprint"
+          ? 5
+          : ["movement", "carry", "swim", "dig"].includes(motion)
+            ? 2
+            : 0;
+      phase += dt * speed * 0.36;
+      const u = (elapsed % 2) / 2;
+      const x = stage === "pond" ? 0 : 2.3 * Math.sin(phase);
+      const yaw =
+        speed > 0 ? Math.sin(phase + 0.4) * 1.04 : stage === "cave" ? 0.72 : 0;
+      let y = stage === "pond" ? 0.08 : 0;
+      let state = motion;
+      if (motion === "jump") {
+        const h = Math.max(0, Math.min(1, (u - 0.12) / 0.52));
+        y += 4 * h * (1 - h) * 1.1;
+        state =
+          h === 0 ? "land" : h === 1 ? (u < 0.76 ? "land" : "idle") : "jump";
+      }
+      if (motion === "swim") y = -0.13;
+      if (motion === "climb") y = 0.6 + 0.35 * Math.sin(elapsed * 2);
+      if (motion === "fall") y = Math.max(0, 1.3 - u * u * 5);
       const pose: Pose = {
-        x: x - 1.38,
-        y: 0,
-        z: 0,
+        x: x - 0.85,
+        y,
+        z: motion === "swim" ? 1.35 : 0,
         state,
-        facing,
-        speed: moving ? speed * Math.abs(Math.cos(phase)) : 0,
+        yaw,
+        speed,
+        pitch: Math.cos(elapsed * 2),
       };
-      if (state === "dig") engine.excavate(x + facing * 1.8, 4.4);
       engine.render(
         {
-          players: [pose, { ...pose, x: x + 1.38, z: -0.28 }],
+          players: [
+            pose,
+            { ...pose, x: x + 0.85, z: pose.z - 0.12, yaw: -yaw },
+          ],
           focus,
-          morph: state === "morph" ? (time % 3) / 3 : 0,
-          shake: state === "damage" ? 0.035 : 0,
+          morph: motion === "morph" ? Math.min(1, elapsed / duration) : 0,
         },
         dt,
       );
@@ -53,7 +127,7 @@ export default function Lab() {
       cancelAnimationFrame(id);
       engine.dispose();
     };
-  }, [quality]);
+  }, [quality, stage]);
   return (
     <main style={{ position: "fixed", inset: 0, background: "#281831" }}>
       <canvas
@@ -73,21 +147,28 @@ export default function Lab() {
         }}
       >
         <select
-          aria-label="Анімація"
-          value={state}
-          onChange={(e) => setState(e.target.value as Pose["state"])}
+          aria-label="Локация"
+          value={stage}
+          onChange={(e) => {
+            const next = e.target.value as Stage;
+            setStage(next);
+            setMotion(next === "pond" ? "idle" : "movement");
+          }}
         >
-          {Object.entries({
-            idle: "Спокій",
-            movement: "Рух",
-            sprint: "Спринт",
-            dig: "Риття",
-            interaction: "Взаємодія",
-            damage: "Пошкодження",
-            morph: "Метаморфоза",
-          }).map(([value, label]) => (
+          {Object.entries(stages).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Анимация"
+          value={motion}
+          onChange={(e) => setMotion(e.target.value as Motion)}
+        >
+          {actions[stage].map((value) => (
+            <option key={value} value={value}>
+              {labels[value]}
             </option>
           ))}
         </select>
@@ -102,12 +183,12 @@ export default function Lab() {
             )
           }
         >
-          <option value="pair">Обидва</option>
-          <option value="0">Гравець 1</option>
-          <option value="1">Гравець 2</option>
+          <option value="pair">Оба</option>
+          <option value="0">Игрок 1</option>
+          <option value="1">Игрок 2</option>
         </select>
         <select
-          aria-label="Якість"
+          aria-label="Качество"
           value={quality}
           onChange={(e) => setQuality(Number(e.target.value))}
         >
