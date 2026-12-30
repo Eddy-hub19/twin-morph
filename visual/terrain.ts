@@ -255,15 +255,18 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
               const n = positions.length / 3;
               faces.push(n, n + 1, n + 2, n, n + 2, n + 3);
               const base =
-                outdoor && id === Material.Soil && f === 3
-                  ? 0x7c9c4c
-                  : top
-                    ? palette[id]
-                    : id === Material.Rock && f === 3
-                      ? outdoor
-                        ? 0x87ad50
-                        : 0x956046
-                      : palette[id];
+                neighbor === Material.Water &&
+                (id === Material.Rock || id === Material.Soil)
+                  ? 0x53767f
+                  : outdoor && id === Material.Soil && f === 3
+                    ? 0x7c9c4c
+                    : top
+                      ? palette[id]
+                      : id === Material.Rock && f === 3
+                        ? outdoor
+                          ? 0x87ad50
+                          : 0x956046
+                        : palette[id];
               color
                 .set(base)
                 .multiplyScalar((top ? 0.48 : 1.06) + noise * 0.12);
@@ -295,6 +298,11 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
                 ([a, b, d]) => b === 0 && world.get(x + a, y + 1, z + d) !== 0,
               );
               if (id === Material.Plank) continue;
+              if (neighbor === Material.Water) {
+                if (noise > 0.46)
+                  add(0, x + 0.36, y + 1.02, z + 0.6, 0.12, 0.08, 0.15, noise);
+                continue;
+              }
               if (wall && noise > 0.65) {
                 const scale = 0.6 + 0.42 * noise;
                 for (let i = 0; i < 2; i++) {

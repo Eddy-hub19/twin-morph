@@ -23,7 +23,7 @@ function preview(level: LevelDefinition, index: number): GameView {
     downed: false,
     carrying: false,
     bracing: false,
-    swimming: false,
+    swimming: level.form === "fish",
     digging: false,
     speed: 0,
     vy: 0,
@@ -81,7 +81,7 @@ function preview(level: LevelDefinition, index: number): GameView {
         morphProgress: 0,
         chaseX: null,
         chase: null,
-        flows: [],
+        flows: (level.currents ?? []).map((c) => c.id),
       },
     }),
   };

@@ -53,7 +53,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
     sun,
     sun.target,
     rim,
-    new T.HemisphereLight(0xffeddf, 0xa591f2, 1.8),
+    new T.HemisphereLight(form === "fish" ? 0x95ebff : 0xffeddf, 0xa591f2, 1.8),
   );
   const marker = mesh(
     root,
@@ -98,7 +98,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
     dust,
     new T.PointsMaterial({
       map,
-      color: 0xffe49f,
+      color: form === "fish" ? 0xb1efff : 0xffe49f,
       size: 0.06,
       depthWrite: false,
       transparent: true,
