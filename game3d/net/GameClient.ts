@@ -341,6 +341,8 @@ export class GameClient {
       this.worldVersion += 1
     }
     if (snapshot.worldHash !== this.world.hash) {
+      // Кадру нужен хотя бы один снапшот нового уровня, пока ждём полное состояние.
+      if (this.snapshots.length === 0) this.snapshots.push(snapshot)
       this.resync()
       return
     }
