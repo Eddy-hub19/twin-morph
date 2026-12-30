@@ -151,7 +151,7 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
   private create(): Room3D {
     let code: string
     do code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("")
-    while (this.rooms.has(code) || this.store.load(code))
+    while (this.rooms.has(code) || this.store.exists(code))
     return this.register(code, new Match(LEVELS[0].id, randomSeed()))
   }
 

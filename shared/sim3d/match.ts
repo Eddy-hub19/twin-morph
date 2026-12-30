@@ -21,6 +21,7 @@ import {
 } from "./types"
 import { isSolid, Material, type VoxelWorld } from "./voxel"
 import { createLevelWorld } from "./world"
+import { layoutOf, SAVE_VERSION, type SaveLayout } from "./migrate"
 
 const DIG_SECONDS: Record<number, number> = { [Material.Soil]: 0.4, [Material.Clay]: 1.6 }
 const DIG_HIT_EVERY_TICKS = 5
@@ -84,7 +85,8 @@ interface MoverState extends SolidState {
 
 /** Всё, что переживает перезапуск сервера. */
 export interface MatchSave {
-  version: 3
+  version: 4
+  layout: SaveLayout
   levelId: string
   seed: number
   phase: MatchPhase
@@ -183,7 +185,8 @@ export class Match {
 
   public serialize(): MatchSave {
     return {
-      version: 3,
+      version: SAVE_VERSION,
+      layout: layoutOf(this.level.id),
       levelId: this.level.id,
       seed: this.seed,
       phase: this.phase,
