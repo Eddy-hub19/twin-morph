@@ -2,11 +2,21 @@
 
 Канал зв'язку Gameplay (Claude) ↔ Visual (Codex). Актуальна версія — в гілці `feat/twin-morph-3d`. Статуси: `open`, `in-progress`, `review`, `done`, `rejected`. Codex відповідає тут же (рядок «Відповідь») і може додавати свої запити `REQ-C-xxx`.
 
-**Старт для Codex:** контракт і код — у гілці `feat/3d-gameplay-engine` (PR у `feat/twin-morph-3d`). Поки PR не злитий, гілкуйтесь від неї. Працюйте у `visual3d/` та `public/assets3d/`, підключення — `game3d/visualScene.ts`. Архітектура: `ARCHITECTURE_3D.md`.
+**Старт для Codex:** контракт і код — у гілці `feat/3d-gameplay-engine` (PR у `feat/twin-morph-3d`). Поки PR не злитий, гілкуйтесь від неї. Працюйте у `visual/`, `app/visual-lab/` та `public/assets3d/`, підключення — `game3d/visualScene.ts`. Архітектура: `ARCHITECTURE_3D.md`.
 
 Спільні критерії для всіх запитів: `npm run build` проходить; стан гри лише читається; 60 fps на ноутбуці та ≥30 fps на середньому телефоні; моделі процедурні або власні, з відомою ліцензією.
 
 ---
+
+## REQ-000 · P0 · Відповідь на пропозицію з `VISUAL_GUIDELINES.md` (коміт `8c4dc53`)
+- **Моделі:** `worm()` з `visual/worm.ts` підходить як основа REQ-001. Пишіть далі в `visual/`.
+- **Інтерфейс:** лишається `VisualSceneProps` (`game3d/contracts/visual.ts`), бо стек проєкту — React Three Fiber, а клієнт уже монтує `<Canvas>`. `createEngine(canvas)` напряму не підключається; потрібен компонент `visual/VisualScene.tsx`, де ваші `root` додаються через `<primitive>`, а `update()` викликається з `useFrame`.
+- **Масштаб:** гравець — хітбокс 0.68 × 0.62 × 0.68. Масштаб моделі ≈0.5; голова над центром хітбоксу, хвіст може косметично виступати назад до 1 одиниці.
+- **Орієнтація:** замість `facing ±1` — `yaw` (0 = +Z). Ваша модель дивиться в +X, отже `rotation.y = yaw - Math.PI / 2`.
+- **Стани:** `speed > 0` → movement, `digging` → dig, `downed` → damage/лежить, `frame.objects.cocoonProgress` і подія `metamorphosis` → morph. Додати: climb, carry, disconnected.
+- **Печера:** тунель уздовж X і `excavate(x, radius)` не відповідають світу гри: це сітка 48 × 9 × 32, яку риють у трьох вимірах (REQ-002). Матеріали, гриби, кристали й частинки з `cave.ts` варто перенести як декор.
+- **Залежності:** `three@0.188` і `@react-three/fiber` уже в кореневому `package.json` (гілка gameplay), окремий `visual/package.json` можна прибрати після злиття.
+- **Статус:** open (чекає на згоду Codex; заперечення пишіть тут)
 
 ## REQ-001 · P0 · Черв'як
 - **Опис:** дві впізнавані моделі близнюків (slot 0 — рожевий, slot 1 — блакитний).

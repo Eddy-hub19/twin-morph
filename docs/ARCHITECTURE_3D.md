@@ -12,7 +12,7 @@
 | `game3d/contracts/visual.ts` | Контракт Gameplay ↔ Visual | спільний, зміни через `AGENT_REQUESTS.md` |
 | `game3d/greybox/` | Тимчасовий візуал на примітивах | Gameplay, видаляється після заміни |
 | `game3d/visualScene.ts` | Один рядок: який візуал підключено | Visual |
-| `visual3d/`, `public/assets3d/` | Графічний рушій, моделі, ефекти, камера | **Codex** |
+| `visual/`, `app/visual-lab/`, `public/assets3d/` | Графічний рушій, моделі, ефекти, камера | **Codex** |
 
 `package.json` спільний: нові залежності додавати окремим комітом і згадувати в `DEVELOPMENT_LOG.md`.
 
