@@ -165,7 +165,7 @@ export function landscape(root: T.Group, view: GameView) {
       log.scale.set(s.x / 3, 1, s.y * 2);
     }
   }
-  const collapse = level.chase ? group(root) : null;
+  const collapse = level.chases?.length ? group(root) : null;
   if (collapse)
     for (let i = 0; i < 36; i++)
       ball(

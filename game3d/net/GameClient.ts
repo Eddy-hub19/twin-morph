@@ -3,7 +3,7 @@
  * игрока, interpolation всего остального. Отдаёт Visual Engine только GameView.
  */
 import { io, type Socket } from "socket.io-client"
-import { stepBody } from "@/shared/sim3d/controllers"
+import { activeCurrents, stepBody } from "@/shared/sim3d/controllers"
 import type { LevelDefinition } from "@/shared/sim3d/level"
 import { CAMPAIGN } from "@/shared/sim3d/campaign"
 import { getLevel } from "@/shared/sim3d/levels"
@@ -99,6 +99,8 @@ const toBody = (p: PlayerSnapshot): PlayerBody => ({
   pullX: p.pullX,
   pullY: p.pullY,
   pullZ: p.pullZ,
+  dashFor: p.dashFor,
+  dashCooldown: p.dashCooldown,
   form: p.form,
 })
 
@@ -332,7 +334,7 @@ export class GameClient {
     // Во время превращения сервер тела не двигает.
     if (snapshot.phase === "morph") return
     const supports = snapshot.players.filter((p) => p.id !== this.playerId && p.bracing && p.connected)
-    stepBody(body, frame, { world, solids, supports })
+    stepBody(body, frame, { world, solids, supports, currents: activeCurrents(this.level!, snapshot.objects.flows) })
   }
 
   /** Фиксированный шаг ввода/prediction, независимый от частоты рендера. */
@@ -425,7 +427,7 @@ export class GameClient {
       morphProgress: Math.round(snapshot.objects.morphProgress * 20) / 20,
       goal: this.level?.checkpoints.find((c) => c.id === snapshot.objects.checkpointId)?.goal ?? null,
       form: me?.form ?? this.hud.form,
-      chasing: snapshot.objects.chaseX !== null,
+      chasing: snapshot.objects.chase !== null,
     })
   }
 }

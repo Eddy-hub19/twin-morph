@@ -59,6 +59,9 @@ export interface PlayerBody {
   pullX: number
   pullY: number
   pullZ: number
+  /** Рыбий рывок: сколько ещё длится и когда можно снова. */
+  dashFor: number
+  dashCooldown: number
   form: Form
 }
 
@@ -79,6 +82,8 @@ export interface EnemySnapshot {
   z: number
   yaw: number
   alert: boolean
+  /** Оглушён языком или рывком: не нападает. */
+  stunned: boolean
 }
 
 /** Подвижное твёрдое тело: платформа, давящий корень или валун. Скорость нужна
@@ -124,6 +129,8 @@ export type GameEvent =
   | { type: "levelStarted"; levelId: string }
   | { type: "tongue"; playerId: string; x: number; y: number; z: number; hit: boolean }
   | { type: "crumble"; groupId: string }
+  | { type: "stunned"; enemyId: string }
+  | { type: "dash"; playerId: string }
   | { type: "chaseStarted" }
   | { type: "chaseReset" }
   | { type: "emote"; playerId: string; emote: Emote }
@@ -146,8 +153,12 @@ export interface ObjectState {
   cocoonProgress: number
   /** [0..1] ход самой сцены превращения. */
   morphProgress: number
-  /** Фронт обвала по X, null — погоня не идёт. */
+  /** Фронт обвала по X, null — погоня по X не идёт. */
   chaseX: number | null
+  /** Активная погоня любого направления: axis "y" — поднимающийся обвал/вода. */
+  chase: { id: string; axis: "x" | "y"; front: number } | null
+  /** id действующих сейчас течений. */
+  flows: string[]
 }
 
 export type CellChange = [index: number, material: number]

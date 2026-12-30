@@ -1,6 +1,35 @@
 import type { Form, Vec3 } from "./types"
 import type { GridSize, VoxelWorld } from "./voxel"
 
+/** Как выглядит объект. Только подсказка визуалу: на физику не влияет. */
+export type Look = "leaf" | "branch" | "seed" | "egg" | "stone" | "crumb" | "pearl" | "log" | "root" | "lilypad" | "shell" | "web"
+
+/** beetle — патруль, spider — быстрый сторож, centipede — длинный обход,
+ * dragonfly — летает, pike — плавает и не боится языка. */
+export type EnemyKind = "beetle" | "spider" | "centipede" | "dragonfly" | "pike"
+
+export interface Current {
+  id: string
+  min: Vec3
+  max: Vec3
+  /** Скорость сноса, ед/с. */
+  flow: Vec3
+  /** Любой из этих сигналов выключает течение. */
+  offBy?: string[]
+}
+
+export interface Chase {
+  id: string
+  axis: "x" | "y"
+  /** Объём, вход в который запускает погоню; он же восстанавливается при неудаче. */
+  min: Vec3
+  max: Vec3
+  start: number
+  /** Оба дальше этой координаты — спаслись. */
+  end: number
+  speed: number
+}
+
 /**
  * Уровень — это ДАННЫЕ: геометрия + объекты + связи между сигналами. Движок
  * один на все уровни. Сигнал — id плиты, рычага или гнезда.
@@ -17,10 +46,17 @@ export interface LevelDefinition {
   checkpoints: { id: string; position: Vec3; radius: number; goal: string }[]
   /** heavy — нужны двое или валун. */
   plates: { id: string; position: Vec3; heavy?: boolean }[]
+  currents?: Current[]
+  /** Коряги и стебли, к которым лягушка подтягивается языком. */
+  anchors?: { id: string; position: Vec3 }[]
+  /** Декорации: визуал ставит сцену вокруг точки. Виды — в VISUAL_GUIDELINES. */
+  decor?: { kind: string; position: Vec3 }[]
+  /** Сюжетные вставки: показываются клиентом один раз при входе в объём. */
+  story?: { id: string; min: Vec3; max: Vec3; title: string; text: string; tone: "calm" | "danger" | "wonder"; focus?: Vec3 }[]
   /** seconds — рычаг отщёлкивается обратно. */
   levers: { id: string; position: Vec3; seconds?: number }[]
   /** heavy — несут только вдвоём. repels — в этом радиусе жуки не нападают. */
-  carryables: { id: string; position: Vec3; heavy?: boolean; repels?: number }[]
+  carryables: { id: string; position: Vec3; heavy?: boolean; repels?: number; look?: Look }[]
   /** builds — клетки, которые появляются, когда гнездо заполнено. */
   sockets: { id: string; position: Vec3; accepts: string; builds?: { cells: Vec3[]; material: number } }[]
   crystals: { id: string; position: Vec3; secret: boolean }[]
@@ -38,16 +74,16 @@ export interface LevelDefinition {
     any: string[]
     crush?: boolean
     offset?: number
+    look?: Look
   }[]
   /** Валуны: едут вдоль axis, когда толкают не меньше pushers игроков. */
   /** limit — дальше этой координаты по axis не толкается (не загнать в тупик). */
-  blocks: { id: string; position: Vec3; size: Vec3; pushers: number; axis: "x" | "z"; limit?: [number, number] }[]
+  blocks: { id: string; position: Vec3; size: Vec3; pushers: number; axis: "x" | "z"; limit?: [number, number]; floats?: boolean; look?: Look }[]
   /** Смертельные объёмы: возврат к контрольной точке. */
   hazards: { id: string; min: Vec3; max: Vec3 }[]
-  crumbles: { id: string; cells: Vec3[]; delay: number; restore: number }[]
-  /** Фронт обвала: стартует, когда кто-то пересёк trigger по X. */
-  chase?: { trigger: number; start: number; end: number; speed: number }
-  enemies: { id: string; from: Vec3; to: Vec3; calmedBy?: string; leash?: number }[]
+  crumbles: { id: string; cells: Vec3[]; delay: number; restore: number; material?: number; look?: Look }[]
+  chases?: Chase[]
+  enemies: { id: string; from: Vec3; to: Vec3; calmedBy?: string; leash?: number; kind?: EnemyKind }[]
   cocoon: { position: Vec3; radius: number; requires: string[] }
   hints: { position: Vec3; radius: number; text: string }[]
 }

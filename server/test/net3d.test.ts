@@ -15,7 +15,7 @@ import type { InputFrame, MatchSnapshot, PlayerBody } from "../../shared/sim3d/t
 import { createLevelWorld } from "../../shared/sim3d/world"
 
 
-const PORT = 3999
+const PORT = 4100 + (process.pid % 800)
 const directory = mkdtempSync(join(tmpdir(), "twin3d-"))
 let server: ReturnType<typeof spawn>
 

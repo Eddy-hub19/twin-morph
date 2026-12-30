@@ -34,6 +34,8 @@ function preview(level: LevelDefinition, index: number): GameView {
     pullX: 0,
     pullY: 0,
     pullZ: 0,
+    dashFor: 0,
+    dashCooldown: 0,
   }));
   return {
     level,
@@ -67,6 +69,7 @@ function preview(level: LevelDefinition, index: number): GameView {
         ...i.from,
         yaw: 0,
         alert: false,
+        stunned: false,
       })),
       objects: {
         pressedPlates: [],
@@ -77,6 +80,8 @@ function preview(level: LevelDefinition, index: number): GameView {
         cocoonProgress: 0,
         morphProgress: 0,
         chaseX: null,
+        chase: null,
+        flows: [],
       },
     }),
   };

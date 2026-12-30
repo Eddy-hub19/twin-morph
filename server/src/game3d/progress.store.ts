@@ -28,7 +28,7 @@ export class ProgressStore {
   public load(roomCode: string): CampaignSave | null {
     try {
       const save = JSON.parse(readFileSync(this.path(roomCode), "utf8")) as CampaignSave
-      return save.version === 2 ? save : null
+      return save.version === 3 ? save : null
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.logger.warn(`Не прочитано сохранение: ${String(error)}`)
       return null

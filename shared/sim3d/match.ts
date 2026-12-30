@@ -1,5 +1,5 @@
-import { getController, stepBody } from "./controllers"
-import type { LevelDefinition } from "./level"
+import { activeCurrents, getController, stepBody } from "./controllers"
+import type { Chase, LevelDefinition } from "./level"
 import { getLevel, LEVELS } from "./levels"
 import { moveAxis, overlapsBox, overlapsSolid, SIM_DT, touchesCell, type BodyShape } from "./physics"
 import {
@@ -39,6 +39,16 @@ const ENEMY_CHASE_SPEED = 2.5
 const ENEMY_SIGHT = 4.5
 const ENEMY_LEASH = 8
 const ENEMY_SHAPE = { halfWidth: 0.4, height: 0.7 }
+const ENEMY_KINDS = {
+  beetle: { patrol: 1.6, chase: 2.5, sight: 4.5, air: false, tongue: true },
+  spider: { patrol: 1.2, chase: 3.4, sight: 3.5, air: false, tongue: true },
+  centipede: { patrol: 2.8, chase: 3, sight: 3, air: false, tongue: false },
+  dragonfly: { patrol: 2.4, chase: 3, sight: 5, air: true, tongue: true },
+  pike: { patrol: 1.8, chase: 3, sight: 5.5, air: true, tongue: false },
+} as const
+const STUN_SECONDS = 5
+/** Окно, за которое второй должен ударить по той же клетке рывком. */
+const DOUBLE_DASH_SECONDS = 0.8
 
 interface MatchPlayer {
   id: string
@@ -60,6 +70,7 @@ interface MatchPlayer {
 interface MatchEnemy extends EnemySnapshot {
   towardEnd: boolean
   pauseFor: number
+  stunFor: number
 }
 
 interface MoverState extends SolidState {
@@ -71,7 +82,7 @@ interface MoverState extends SolidState {
 
 /** Всё, что переживает перезапуск сервера. */
 export interface MatchSave {
-  version: 2
+  version: 3
   levelId: string
   seed: number
   phase: MatchPhase
@@ -112,7 +123,8 @@ export class Match {
   private checkpointId: string | null = null
   private cocoonFor = 0
   private morphFor = 0
-  private chaseX: number | null = null
+  private chase: ObjectState["chase"] = null
+  private dashHits = new Map<number, { playerId: string; tick: number }>()
   private digDamage = new Map<number, number>()
   private pendingCells = new Map<number, number>()
   private events: GameEvent[] = []
@@ -127,7 +139,7 @@ export class Match {
     this.level = getLevel(levelId)
     this.seed = seed
     this.world = createLevelWorld(this.level, seed)
-    this.enemies = this.level.enemies.map((e) => ({ id: e.id, ...e.from, yaw: 0, alert: false, towardEnd: true, pauseFor: 0 }))
+    this.enemies = this.level.enemies.map((e) => ({ id: e.id, ...e.from, yaw: 0, alert: false, stunned: false, towardEnd: true, pauseFor: 0, stunFor: 0 }))
     this.carryables = this.level.carryables.map((c) => ({ id: c.id, ...c.position, carrierId: null, helperId: null, socketId: null }))
     this.movers = this.level.movers.map((m) => ({ ...still(m.id, m.from.x, m.from.y, m.from.z, m.size), t: 0, direction: 1, wait: m.offset ?? 0 }))
     this.blocks = this.level.blocks.map((b) => still(b.id, b.position.x, b.position.y, b.position.z, b.size))
@@ -142,7 +154,8 @@ export class Match {
     this.checkpointId = null
     this.cocoonFor = 0
     this.morphFor = 0
-    this.chaseX = null
+    this.chase = null
+    this.dashHits.clear()
     this.phase = "playing"
     this.world.boxes = this.solids()
   }
@@ -164,7 +177,7 @@ export class Match {
 
   public serialize(): MatchSave {
     return {
-      version: 2,
+      version: 3,
       levelId: this.level.id,
       seed: this.seed,
       phase: this.phase,
@@ -229,6 +242,8 @@ export class Match {
       pullX: 0,
       pullY: 0,
       pullZ: 0,
+      dashFor: 0,
+      dashCooldown: 0,
       form: this.phase === "complete" ? this.level.nextForm : this.level.form,
     }
   }
@@ -337,12 +352,20 @@ export class Match {
     return !this.activePlayers().some((p) => overlapsBox(moved, p.body.x, p.body.y, p.body.z, shapeOf(p)))
   }
 
+  private onWater(block: SolidState): boolean {
+    const y = Math.floor(block.y - 0.05)
+    for (let z = Math.floor(block.z + 1e-4); z <= Math.floor(block.z + block.d - 1e-4); z++)
+      for (let x = Math.floor(block.x + 1e-4); x <= Math.floor(block.x + block.w - 1e-4); x++)
+        if (this.world.get(x, y, z) === Material.Water) return true
+    return false
+  }
+
   private updateBlocks(): void {
     for (const [i, block] of this.blocks.entries()) {
       const def = this.level.blocks[i]
       const before = { x: block.x, y: block.y, z: block.z }
       const fallen = Math.round(Math.max(block.y - 6 * SIM_DT, Math.floor(block.y - 1e-4)) * 1000) / 1000
-      if (block.y > 0 && this.blockFits(block, block.x, fallen, block.z)) block.y = fallen
+      if (block.y > 0 && !(def.floats && this.onWater(block)) && this.blockFits(block, block.x, fallen, block.z)) block.y = fallen
       else {
         const axis = def.axis
         const size = axis === "x" ? block.w : block.d
@@ -379,7 +402,15 @@ export class Match {
     const supports = this.activePlayers()
       .filter((p) => p !== player && p.body.bracing)
       .map((p) => p.body)
-    stepBody(player.body, input, { world: this.world, solids: this.world.boxes as SolidState[], supports })
+    const dashing = player.body.dashFor > 0
+    stepBody(player.body, input, {
+      world: this.world,
+      solids: this.world.boxes as SolidState[],
+      supports,
+      currents: activeCurrents(this.level, this.flows()),
+    })
+    if (!dashing && player.body.dashFor > 0) this.events.push({ type: "dash", playerId: player.id })
+    if (player.body.dashFor > 0) this.dashImpact(player)
     player.ackSeq = input.seq
     player.pushX = input.mx
     player.pushZ = input.mz
@@ -428,6 +459,48 @@ export class Match {
         }
   }
 
+  private flows(): string[] {
+    return (this.level.currents ?? []).filter((c) => !c.offBy?.some((id) => this.signal(id))).map((c) => c.id)
+  }
+
+  /** Рывок: хрупкое (Clay) ломается одним, плотное (Soil) — только двумя подряд. */
+  private dashImpact(player: MatchPlayer): void {
+    const { body } = player
+    const { halfWidth, height } = shapeOf(player)
+    const x = body.x + Math.sin(body.yaw) * 0.45
+    const z = body.z + Math.cos(body.yaw) * 0.45
+    for (let cy = Math.floor(body.y + 1e-4); cy <= Math.floor(body.y + height - 1e-4); cy++)
+      for (let cz = Math.floor(z - halfWidth); cz <= Math.floor(z + halfWidth); cz++)
+        for (let cx = Math.floor(x - halfWidth); cx <= Math.floor(x + halfWidth); cx++) {
+          const material = this.world.get(cx, cy, cz)
+          if (material !== Material.Clay && material !== Material.Soil) continue
+          const index = this.world.index(cx, cy, cz)
+          if (material === Material.Soil) {
+            const first = this.dashHits.get(index)
+            if (!first || first.playerId === player.id || this.tickCount - first.tick > DOUBLE_DASH_SECONDS / SIM_DT) {
+              this.dashHits.set(index, { playerId: player.id, tick: this.tickCount })
+              continue
+            }
+          }
+          this.setCell(index, this.fluidAt(cx, cy, cz))
+          this.events.push({ type: "cellDestroyed", cell: index, material })
+        }
+    for (const enemy of this.enemies) if (near(enemy, body, 1.2)) this.stun(enemy)
+  }
+
+  /** Разбитая под водой клетка заполняется водой. */
+  private fluidAt(x: number, y: number, z: number): number {
+    const wet = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([dx, dy, dz]) => this.world.get(x + dx, y + dy, z + dz) === Material.Water)
+    return wet ? Material.Water : Material.Air
+  }
+
+  private stun(enemy: MatchEnemy): void {
+    if (enemy.stunFor <= 0) this.events.push({ type: "stunned", enemyId: enemy.id })
+    enemy.stunFor = STUN_SECONDS
+    enemy.stunned = true
+    enemy.alert = false
+  }
+
   private lineOfSight(a: Vec3, b: Vec3): boolean {
     const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * 4)
     for (let i = 1; i < steps; i++) {
@@ -437,23 +510,68 @@ export class Match {
     return true
   }
 
-  /** Язык: подтягивает напарника к себе (в том числе сбитого — это спасение). */
+  /**
+   * Язык. Цель — то, на что лягушка смотрит: напарник (в том числе сбитый —
+   * это спасение), зацеп, рычаг, предмет или насекомое. Если впереди ничего
+   * нет, тянемся к напарнику.
+   */
   private tongue(player: MatchPlayer, range: number): void {
     if (player.tongueCooldown > 0) return
     player.tongueCooldown = TONGUE_COOLDOWN
     const { body } = player
-    const partner = this.activePlayers().find((p) => p !== player)
-    const reachable =
-      partner &&
-      Math.hypot(partner.body.x - body.x, partner.body.y - body.y, partner.body.z - body.z) <= range &&
+    const eye = { x: body.x, y: body.y + 0.4, z: body.z }
+    const sees = (p: Vec3) =>
+      Math.hypot(p.x - body.x, p.y - body.y, p.z - body.z) <= range &&
       // Сверху вниз смотрим из чуть приподнятой точки: край уступа не мешает.
-      (this.lineOfSight(body, partner.body) || this.lineOfSight({ ...body, y: body.y + 1.2 }, { ...partner.body, y: partner.body.y + 1.2 }))
-    if (partner && reachable) {
-      Object.assign(partner.body, { pullFor: 0.9, pullX: body.x, pullY: body.y + 0.7, pullZ: body.z })
-      this.events.push({ type: "tongue", playerId: player.id, x: partner.body.x, y: partner.body.y, z: partner.body.z, hit: true })
+      (this.lineOfSight(body, p) || this.lineOfSight({ ...body, y: body.y + 1.2 }, { ...p, y: p.y + 1.2 }))
+    const facing = (p: Vec3) => {
+      const dx = p.x - body.x
+      const dz = p.z - body.z
+      const flat = Math.hypot(dx, dz)
+      return flat < 0.3 ? 1 : (dx * Math.sin(body.yaw) + dz * Math.cos(body.yaw)) / flat
+    }
+
+    const partner = this.activePlayers().find((p) => p !== player)
+    const targets: { position: Vec3; hit: () => void }[] = []
+    const pullPartner = partner && {
+      position: partner.body,
+      hit: () => {
+        this.drop(partner.id)
+        Object.assign(partner.body, { pullFor: 0.9, pullX: body.x, pullY: body.y + 0.7, pullZ: body.z })
+      },
+    }
+    if (pullPartner) targets.push(pullPartner)
+    for (const anchor of this.level.anchors ?? [])
+      targets.push({ position: anchor.position, hit: () => Object.assign(body, { pullFor: 0.9, pullX: anchor.position.x, pullY: anchor.position.y, pullZ: anchor.position.z }) })
+    for (const lever of this.level.levers)
+      if (!this.latched.has(lever.id)) targets.push({ position: lever.position, hit: () => this.pull(lever) })
+    for (const item of this.carryables) {
+      const def = this.level.carryables.find((c) => c.id === item.id)!
+      if (item.socketId || item.carrierId || def.heavy) continue
+      targets.push({ position: item, hit: () => Object.assign(item, { x: body.x, y: body.y + 0.2, z: body.z }) })
+    }
+    for (const [i, enemy] of this.enemies.entries())
+      if (ENEMY_KINDS[this.level.enemies[i].kind ?? "beetle"].tongue && !enemy.stunned) targets.push({ position: enemy, hit: () => this.stun(enemy) })
+
+    const ahead = targets
+      .filter((t) => facing(t.position) > 0.5 && sees(t.position))
+      .map((t) => ({ ...t, score: facing(t.position) * 4 - Math.hypot(t.position.x - eye.x, t.position.y - body.y, t.position.z - eye.z) * 0.3 }))
+      .sort((a, b) => b.score - a.score)[0]
+    const chosen = ahead ?? (pullPartner && sees(pullPartner.position) ? pullPartner : undefined)
+    if (chosen) {
+      const { x, y, z } = chosen.position
+      this.events.push({ type: "tongue", playerId: player.id, x, y, z, hit: true })
+      chosen.hit()
     } else {
       this.events.push({ type: "tongue", playerId: player.id, x: body.x + Math.sin(body.yaw) * 2, y: body.y, z: body.z + Math.cos(body.yaw) * 2, hit: false })
     }
+  }
+
+  private pull(lever: LevelDefinition["levers"][number]): void {
+    this.latched.add(lever.id)
+    if (lever.seconds) this.timedLevers.set(lever.id, lever.seconds)
+    else this.saveRevision += 1
+    this.events.push({ type: "lever", leverId: lever.id })
   }
 
   private interact(player: MatchPlayer): void {
@@ -476,10 +594,7 @@ export class Match {
 
     const lever = this.level.levers.find((l) => !this.latched.has(l.id) && near(body, l.position, INTERACT_RADIUS))
     if (lever) {
-      this.latched.add(lever.id)
-      if (lever.seconds) this.timedLevers.set(lever.id, lever.seconds)
-      else this.saveRevision += 1
-      this.events.push({ type: "lever", leverId: lever.id })
+      this.pull(lever)
       return
     }
 
@@ -710,10 +825,10 @@ export class Match {
       const next = timer + SIM_DT
       this.crumbling.set(group.id, next)
       if (timer < group.delay && next >= group.delay) {
-        for (const c of group.cells) this.setCell(this.world.index(c.x, c.y, c.z), Material.Air)
+        for (const c of group.cells) this.setCell(this.world.index(c.x, c.y, c.z), this.fluidAt(c.x, c.y, c.z))
         this.events.push({ type: "crumble", groupId: group.id })
       } else if (next >= group.delay + group.restore && !group.cells.some((c) => this.occupied(c))) {
-        for (const c of group.cells) this.setCell(this.world.index(c.x, c.y, c.z), Material.Soil)
+        for (const c of group.cells) this.setCell(this.world.index(c.x, c.y, c.z), group.material ?? Material.Soil)
         this.crumbling.delete(group.id)
       }
     }
@@ -727,34 +842,36 @@ export class Match {
   }
 
   private updateChase(): void {
-    const chase = this.level.chase
-    if (!chase) return
     const team = this.activePlayers()
-    // Оба уже за концом тоннеля — обвал позади.
-    const escaped = team.length > 0 && team.every((p) => p.body.x >= chase.end)
-    if (this.chaseX === null) {
-      if (escaped || !team.some((p) => p.body.x > chase.trigger && p.body.x < chase.end)) return
-      this.chaseX = chase.start
+    if (team.length === 0) return
+    const inside = (b: Vec3, c: Chase) => b.x >= c.min.x && b.x < c.max.x && b.y >= c.min.y - 0.5 && b.y < c.max.y && b.z >= c.min.z && b.z < c.max.z
+    const chase = this.level.chases?.find((c) => c.id === this.chase?.id)
+    if (!chase || !this.chase) {
+      const next = this.level.chases?.find((c) => !this.latched.has(c.id) && team.some((p) => inside(p.body, c) && p.body[c.axis] < c.end))
+      if (!next) return
+      this.chase = { id: next.id, axis: next.axis, front: next.start }
       this.events.push({ type: "chaseStarted" })
       return
     }
-    if (escaped) {
-      this.chaseX = null
+    // Оба уже дальше конца — обвал позади навсегда.
+    if (team.every((p) => p.body[chase.axis] >= chase.end)) {
+      this.chase = null
+      this.latched.add(chase.id)
       this.saveRevision += 1
       return
     }
     // Пока напарник не в сети, обвал ждёт.
     if (team.length < 2) return
-    this.chaseX = Math.min(chase.end - 0.5, this.chaseX + chase.speed * SIM_DT)
-    const front = this.chaseX
-    if (!team.some((p) => p.body.x < front)) return
-    this.chaseX = null
+    const front = Math.min(chase.end - 0.5, this.chase.front + chase.speed * SIM_DT)
+    this.chase = { ...this.chase, front }
+    if (!team.some((p) => p.body[chase.axis] < front)) return
+    this.chase = null
     for (const player of team) this.respawn(player)
-    // Тоннель засыпает заново: попытка начинается с нуля.
+    // Проход засыпает заново: попытка начинается с нуля.
     const fresh = createLevelWorld(this.level, this.seed)
     for (let i = 0; i < fresh.cells.length; i++) {
-      const x = i % fresh.size.x
-      if (x >= chase.trigger && x < chase.end) this.setCell(i, fresh.cells[i])
+      const [x, y, z] = fresh.coords(i)
+      if (x >= chase.min.x && x < chase.max.x && y >= chase.min.y && y < chase.max.y && z >= chase.min.z && z < chase.max.z) this.setCell(i, fresh.cells[i])
     }
     this.events.push({ type: "chaseReset" })
   }
@@ -769,7 +886,7 @@ export class Match {
         this.events.push({ type: "crystal", crystalId: crystal.id, playerId: player.id })
       }
       for (const checkpoint of this.level.checkpoints) {
-        if (this.checkpointId === checkpoint.id || !near(player.body, checkpoint.position, checkpoint.radius)) continue
+        if (this.checkpointId === checkpoint.id || Math.hypot(player.body.x - checkpoint.position.x, player.body.z - checkpoint.position.z) > checkpoint.radius || Math.abs(player.body.y - checkpoint.position.y) > 3) continue
         // Чекпоинты только вперёд: по порядку в определении уровня.
         const order = (id: string | null) => this.level.checkpoints.findIndex((c) => c.id === id)
         if (order(checkpoint.id) < order(this.checkpointId)) continue
@@ -792,29 +909,39 @@ export class Match {
     for (const [i, enemy] of this.enemies.entries()) {
       const route = this.level.enemies[i]
       const home = route.from
+      const kind = ENEMY_KINDS[route.kind ?? "beetle"]
+      if (enemy.stunFor > 0) {
+        enemy.stunFor -= SIM_DT
+        enemy.stunned = enemy.stunFor > 0
+        continue
+      }
       if (enemy.pauseFor > 0) {
         enemy.pauseFor -= SIM_DT
         continue
       }
       const calm = route.calmedBy !== undefined && this.latched.has(route.calmedBy)
+      const reach = (p: MatchPlayer) =>
+        kind.air ? Math.hypot(enemy.x - p.body.x, enemy.y - p.body.y, enemy.z - p.body.z) <= kind.sight : near(enemy, p.body, kind.sight)
       const prey = (calm ? [] : this.activePlayers())
         .filter((p) => !p.body.downed && !p.body.bracing && p.invulnerableFor <= 0 && !this.shielded(p.body))
-        .filter((p) => near(enemy, p.body, ENEMY_SIGHT) && flatDistance(home, p.body) <= (route.leash ?? ENEMY_LEASH))
+        .filter((p) => reach(p) && flatDistance(home, p.body) <= (route.leash ?? ENEMY_LEASH))
         .sort((a, b) => flatDistance(enemy, a.body) - flatDistance(enemy, b.body))[0]
       enemy.alert = prey !== undefined
       const target: Vec3 = prey ? prey.body : calm ? home : enemy.towardEnd ? route.to : route.from
 
       const dx = target.x - enemy.x
       const dz = target.z - enemy.z
-      const distance = Math.hypot(dx, dz)
+      const dy = kind.air ? target.y - enemy.y : 0
+      const distance = Math.hypot(dx, dy, dz)
       if (distance > 0.05) {
-        const step = Math.min(distance, (prey ? ENEMY_CHASE_SPEED : ENEMY_PATROL_SPEED) * SIM_DT)
+        const step = Math.min(distance, (prey ? kind.chase : kind.patrol) * SIM_DT)
         enemy.yaw = Math.atan2(dx, dz)
         const hitX = moveAxis(this.world, enemy, "x", (dx / distance) * step, ENEMY_SHAPE)
         const hitZ = moveAxis(this.world, enemy, "z", (dz / distance) * step, ENEMY_SHAPE)
+        if (kind.air) moveAxis(this.world, enemy, "y", (dy / distance) * step, ENEMY_SHAPE)
         if (!prey && (hitX || hitZ)) enemy.towardEnd = !enemy.towardEnd
       } else if (!prey) enemy.towardEnd = !enemy.towardEnd
-      if (touchesCell(this.world, enemy.x, enemy.y - 0.2, enemy.z, ENEMY_SHAPE) === false) moveAxis(this.world, enemy, "y", -0.2, ENEMY_SHAPE)
+      if (!kind.air && !touchesCell(this.world, enemy.x, enemy.y - 0.2, enemy.z, ENEMY_SHAPE)) moveAxis(this.world, enemy, "y", -0.2, ENEMY_SHAPE)
 
       if (prey && near(enemy, prey.body, 0.7)) {
         this.down(prey)
@@ -884,7 +1011,9 @@ export class Match {
       checkpointId: this.checkpointId,
       cocoonProgress: Math.min(1, this.cocoonFor / COCOON_SECONDS),
       morphProgress: this.phase === "morph" ? Math.min(1, this.morphFor / MORPH_SECONDS) : 0,
-      chaseX: this.chaseX,
+      chaseX: this.chase?.axis === "x" ? this.chase.front : null,
+      chase: this.chase,
+      flows: this.flows(),
     }
   }
 
@@ -908,7 +1037,7 @@ export class Match {
       seed: this.seed,
       phase: this.phase,
       players: [...this.players.values()].map((p) => this.playerSnapshot(p)),
-      enemies: this.enemies.map(({ id, x, y, z, yaw, alert }) => ({ id, x, y, z, yaw, alert })),
+      enemies: this.enemies.map(({ id, x, y, z, yaw, alert, stunned }) => ({ id, x, y, z, yaw, alert, stunned })),
       carryables: this.carryables.map((c) => ({ ...c })),
       solids: this.solids(),
       objects: this.objectState(),

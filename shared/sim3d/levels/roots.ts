@@ -159,7 +159,7 @@ export const roots: LevelDefinition = {
     { id: "sap-ferry", min: { x: 79, y: -1, z: 11 }, max: { x: 89, y: 0.6, z: 21 } },
     { id: "pit-gallery", min: { x: 97, y: -1, z: 14 }, max: { x: 105, y: 0.6, z: 18 } },
   ],
-  chase: { trigger: 131, start: 127, end: 150, speed: 0.75 },
+  chases: [{ id: "cave-in", axis: "x", min: { x: 131, y: 1, z: 14 }, max: { x: 150, y: 3, z: 18 }, start: 127, end: 150, speed: 0.75 }],
   carryables: [{ id: "seed", position: at(112, 1, 4), repels: 3.5 }],
   sockets: [{ id: "socket-cocoon", position: at(128, 1, 13), accepts: "seed" }],
   crystals: [

@@ -2,7 +2,7 @@
 import type { CellChange, Emote, InputFrame, MatchSnapshot } from "./types"
 
 export const NAMESPACE_3D = "/3d"
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 /** Снапшот каждые N тиков симуляции (30 Гц / 2 = 15 Гц). */
 export const SNAPSHOT_EVERY_TICKS = 2
 export const MAX_INPUTS_PER_PACKET = 16
