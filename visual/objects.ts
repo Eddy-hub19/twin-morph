@@ -242,14 +242,8 @@ export function objects(root: T.Group, view: GameView) {
     }
     const light = shine(g, map, 0xffb058, 0, 0.55, 0, 1.8);
     list.push((frame, t, dt) => {
-      const closed = view.world.get(cell.x, cell.y, cell.z) !== 0;
-      const local = frame.players.find((p) => p.isLocal);
-      const visibility =
-        local &&
-        Math.hypot(local.x - g.position.x, local.z - g.position.z) < 2.9
-          ? 0.36
-          : 1;
-      g.scale.y = smooth(g.scale.y, closed ? visibility : 0, dt, 7);
+      const closed = !frame.objects.openGates.includes(gate.id);
+      g.scale.y = smooth(g.scale.y, closed ? 1 : 0, dt, 7);
       g.visible = g.scale.y > 0.02;
       light.material.opacity = 0.37 + 0.12 * Math.sin(t * 3);
     });

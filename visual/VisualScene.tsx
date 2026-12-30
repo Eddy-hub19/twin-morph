@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import type { RenderPlayer, VisualSceneProps } from "@/game3d/contracts/visual";
 import type { GameEvent } from "@/shared/sim3d/types";
 import { dispose, halo, mesh, shine, smooth, type Motion } from "./kit";
+import { visibility } from "./occlusion";
 import { terrain } from "./terrain";
 import { objects } from "./objects";
 import { twin } from "./twin";
@@ -26,14 +27,17 @@ function motion(p: RenderPlayer): Motion {
 function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const form = view.level.form;
   const outdoor = form !== "worm";
-  const ground = terrain(root, view.world, outdoor);
-  const scenery = landscape(root, view);
+  const environment = new T.Group();
+  root.add(environment);
+  const ground = terrain(environment, view.world, outdoor);
+  const scenery = landscape(environment, view);
   const landing = [0, 0];
   const airborne = [false, false];
   const tongues = [0, 0];
   const aims = [new T.Vector3(), new T.Vector3()];
   const pullTarget: (string | null)[] = [null, null];
-  const updateObjects = objects(root, view);
+  const updateObjects = objects(environment, view);
+  const reveal = visibility(environment);
   const actors = [0, 1].map((i) =>
     twin(
       i,
@@ -186,6 +190,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
             ? 1
             : 0;
       const glow = Math.sin(progress * Math.PI);
+      reveal(frame.players, glow * 0.54);
       if (first) {
         target.copy(me);
         first = false;
@@ -199,16 +204,6 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         );
       else if (other && glow > 0) desired.lerp(other, 0.5 * glow);
       desired.y += 0.26 + glow * 0.44;
-      if (
-        "cinematic" in frame &&
-        frame.cinematic &&
-        typeof frame.cinematic === "object" &&
-        "focus" in frame.cinematic &&
-        "weight" in frame.cinematic
-      ) {
-        const cue = frame.cinematic as { focus: T.Vector3; weight: number };
-        desired.lerp(cue.focus, T.MathUtils.clamp(cue.weight, 0, 1));
-      }
       target.lerp(desired, 1 - Math.exp(-dt * 9));
       yaw = smooth(yaw, camera.getYaw(), dt, 9);
       const bearing = yaw + progress * Math.PI * 1.2;
