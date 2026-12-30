@@ -7,12 +7,16 @@
 .emote { position: absolute; top: 18%; left: 0; right: 0; text-align: center; font-size: 48px; pointer-events: none; }
 .hint { position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); width: min(90%, 560px); text-align: center; background: rgba(20, 15, 31, 0.85); border-radius: 10px; padding: 10px 14px; font-size: 15px; pointer-events: none; }
 .keys { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 12px; opacity: 0.6; pointer-events: none; }
+.chapter { font-size: 12px; opacity: 0.7; }
+.alarm { font-size: 30px; font-weight: 700; color: #ffd39b; text-shadow: 0 2px 12px #000; }
+.flash { position: absolute; inset: 0; background: #fff7e0; pointer-events: none; }
 .touch { display: none; }
+.stick { width: 130px; height: 130px; border-radius: 50%; border: 2px solid #6a5a99; background: rgba(40, 30, 60, 0.55); display: grid; place-items: center; touch-action: none; }
+.stick span { width: 54px; height: 54px; border-radius: 50%; background: rgba(160, 140, 220, 0.85); pointer-events: none; }
 @media (pointer: coarse) {
   .keys { display: none; }
-  .hint { bottom: auto; top: 90px; }
-  .touch { display: flex; position: absolute; bottom: 20px; left: 16px; right: 16px; justify-content: space-between; align-items: flex-end; }
-  .pad { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 52px; gap: 4px; }
+  .hint { bottom: auto; top: 96px; font-size: 13px; }
+  .touch { display: flex; position: absolute; bottom: 18px; left: 18px; right: 16px; justify-content: space-between; align-items: flex-end; }
   .actions { display: grid; grid-template-columns: repeat(2, 76px); grid-auto-rows: 56px; gap: 8px; }
-  .touch button { border: 1px solid #6a5a99; border-radius: 12px; background: rgba(40, 30, 60, 0.75); color: #fff; font-size: 14px; }
+  .touch button { border: 1px solid #6a5a99; border-radius: 12px; background: rgba(40, 30, 60, 0.75); color: #fff; font-size: 14px; user-select: none; }
 }

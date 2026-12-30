@@ -1,5 +1,5 @@
 /**
- * КОНТРАКТ Gameplay Engine ↔ Visual Engine (версия 1).
+ * КОНТРАКТ Gameplay Engine ↔ Visual Engine (версия 2).
  *
  * Gameplay (game3d/net, shared/sim3d) отдаёт состояние; Visual только читает
  * его и рисует. Визуал НЕ меняет состояние симуляции и не считает коллизии.
@@ -13,10 +13,11 @@ import type {
   MatchPhase,
   ObjectState,
   PlayerSnapshot,
+  SolidState,
 } from "@/shared/sim3d/types"
 import type { GridSize } from "@/shared/sim3d/voxel"
 
-export const VISUAL_CONTRACT_VERSION = 1
+export const VISUAL_CONTRACT_VERSION = 2
 
 /** Позиция уже сглажена: локальный игрок — prediction, напарник — interpolation. */
 export interface RenderPlayer extends PlayerSnapshot {
@@ -29,6 +30,8 @@ export interface RenderFrame {
   players: RenderPlayer[]
   enemies: EnemySnapshot[]
   carryables: CarryableSnapshot[]
+  /** Платформы, давящие корни и валуны: минимальный угол и размеры. */
+  solids: SolidState[]
   objects: ObjectState
   phase: MatchPhase
 }
@@ -41,6 +44,7 @@ export interface WorldView {
   readonly version: number
 }
 
+/** Один GameView на один уровень: при смене уровня клиент выдаёт новый. */
 export interface GameView {
   readonly level: LevelDefinition
   readonly world: WorldView

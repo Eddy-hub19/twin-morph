@@ -3,8 +3,9 @@
  * игрока, interpolation всего остального. Отдаёт Visual Engine только GameView.
  */
 import { io, type Socket } from "socket.io-client"
-import { getController } from "@/shared/sim3d/controllers"
+import { stepBody } from "@/shared/sim3d/controllers"
 import type { LevelDefinition } from "@/shared/sim3d/level"
+import { CAMPAIGN } from "@/shared/sim3d/campaign"
 import { getLevel } from "@/shared/sim3d/levels"
 import { SIM_DT, SIM_HZ } from "@/shared/sim3d/physics"
 import {
@@ -14,7 +15,7 @@ import {
   type Join3DAck,
   type ServerToClient3D,
 } from "@/shared/sim3d/protocol"
-import type { Emote, GameEvent, InputFrame, MatchSnapshot, PlayerBody, PlayerSnapshot, Vec3 } from "@/shared/sim3d/types"
+import type { Emote, Form, GameEvent, InputFrame, MatchSnapshot, PlayerBody, PlayerSnapshot, SolidState, Vec3 } from "@/shared/sim3d/types"
 import type { VoxelWorld } from "@/shared/sim3d/voxel"
 import { createLevelWorld } from "@/shared/sim3d/world"
 import { getGameServerUrl } from "@/game/network/GameSocket"
@@ -40,7 +41,13 @@ export interface HudState {
   downed: boolean
   reviveProgress: number
   cocoonProgress: number
+  morphProgress: number
   complete: boolean
+  /** «Глава 2 · Муравейник» */
+  chapter: string
+  goal: string | null
+  form: Form
+  chasing: boolean
 }
 
 const initialHud: HudState = {
@@ -54,7 +61,12 @@ const initialHud: HudState = {
   downed: false,
   reviveProgress: 0,
   cocoonProgress: 0,
+  morphProgress: 0,
   complete: false,
+  chapter: "",
+  goal: null,
+  form: "worm",
+  chasing: false,
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -81,13 +93,24 @@ const toBody = (p: PlayerSnapshot): PlayerBody => ({
   climbing: p.climbing,
   downed: p.downed,
   carrying: p.carrying,
+  bracing: p.bracing,
+  swimming: p.swimming,
+  pullFor: p.pullFor,
+  pullX: p.pullX,
+  pullY: p.pullY,
+  pullZ: p.pullZ,
   form: p.form,
 })
+
+/** Подвижные тела на steps шагов позже снапшота — по их скорости. */
+const advance = (solids: SolidState[], steps: number): SolidState[] =>
+  solids.map((s) => ({ ...s, x: s.x + s.vx * SIM_DT * steps, y: s.y + s.vy * SIM_DT * steps, z: s.z + s.vz * SIM_DT * steps }))
 
 export class GameClient {
   public readonly input = new InputController()
   private socket: Socket<ServerToClient3D, ClientToServer3D> | null = null
   private level: LevelDefinition | null = null
+  private seed = 0
   private world: VoxelWorld | null = null
   private worldVersion = 0
   private playerId = ""
@@ -163,6 +186,10 @@ export class GameClient {
     this.socket?.emit("emote", emote)
   }
 
+  public requestRespawn(): void {
+    this.socket?.emit("respawn")
+  }
+
   private sessionId(): string {
     // sessionStorage: переживает перезагрузку, но две вкладки — два игрока.
     let id = window.sessionStorage.getItem(SESSION_KEY)
@@ -187,34 +214,46 @@ export class GameClient {
       this.setHud({ status: "error", error: ack.error })
       return
     }
-    const level = getLevel(ack.levelId)
-    const world = createLevelWorld(level, ack.seed)
-    world.apply(ack.cells)
-    this.level = level
-    this.world = world
-    this.worldVersion += 1
     this.playerId = ack.playerId
     this.roomCode = ack.roomCode
-    this.snapshots = []
-    this.pending = []
     this.seq = 0
-    this.predicted = null
-    this.smoothing = { x: 0, y: 0, z: 0 }
-    this.view = this.createView(level)
+    this.pending = []
+    this.buildLevel(ack.levelId, ack.seed, ack.cells)
     this.onRoomCode(ack.roomCode)
-    this.setHud({ status: "ready", error: null, roomCode: ack.roomCode, crystalsTotal: level.crystals.length })
+    this.setHud({ status: "ready", error: null, roomCode: ack.roomCode })
     this.receive(ack.snapshot)
     for (const listener of this.viewListeners) listener()
   }
 
+  private buildLevel(levelId: string, seed: number, cells: Parameters<VoxelWorld["apply"]>[0]): void {
+    const level = getLevel(levelId)
+    const world = createLevelWorld(level, seed)
+    world.apply(cells)
+    this.level = level
+    this.seed = seed
+    this.world = world
+    this.worldVersion += 1
+    this.snapshots = []
+    this.predicted = null
+    this.previousPredicted = null
+    this.smoothing = { x: 0, y: 0, z: 0 }
+    this.view = this.createView(level)
+    const chapter = CAMPAIGN.findIndex((c) => c.levelId === level.id)
+    this.setHud({
+      crystalsTotal: level.crystals.length,
+      chapter: `Глава ${chapter + 1} из ${CAMPAIGN.length} · ${level.title}${CAMPAIGN[chapter]?.status === "prototype" ? " (прототип)" : ""}`,
+    })
+  }
+
   private createView(level: LevelDefinition): GameView {
-    const current = () => this.world!
+    // Замыкаемся на своём мире: старый view не должен читать следующий уровень.
+    const world = this.world!
     const version = () => this.worldVersion
     return {
       level,
       world: {
         size: level.size,
-        get: (x, y, z) => current().get(x, y, z),
+        get: (x, y, z) => world.get(x, y, z),
         get version() {
           return version()
         },
@@ -230,6 +269,8 @@ export class GameClient {
   private receive(snapshot: MatchSnapshot): void {
     // Снапшоты до ack пропускаем: ack содержит полное состояние.
     if (!this.world || !this.level || this.hud.status !== "ready") return
+    const nextLevel = snapshot.levelId !== this.level.id || snapshot.seed !== this.seed
+    if (nextLevel) this.buildLevel(snapshot.levelId, snapshot.seed, [])
 
     if (snapshot.cells.length > 0) {
       this.world.apply(snapshot.cells)
@@ -250,6 +291,7 @@ export class GameClient {
     this.reconcile(snapshot)
     for (const event of snapshot.events) for (const listener of this.eventListeners) listener(event)
     this.updateHud(snapshot)
+    if (nextLevel) for (const listener of this.viewListeners) listener()
   }
 
   private reconcile(snapshot: MatchSnapshot): void {
@@ -257,7 +299,7 @@ export class GameClient {
     if (!me || !this.world) return
     const body = toBody(me)
     this.pending = this.pending.filter((frame) => frame.seq > me.ackSeq)
-    for (const frame of this.pending) getController(body.form).step(body, frame, this.world)
+    this.pending.forEach((frame, i) => this.predictStep(body, frame, snapshot, i + 1))
 
     const before = this.predicted
     if (before && this.previousPredicted) {
@@ -276,6 +318,17 @@ export class GameClient {
     this.predicted = body
   }
 
+  /** Тот же шаг, что на сервере; мир подвижных тел — из последнего снапшота. */
+  private predictStep(body: PlayerBody, frame: InputFrame, snapshot: MatchSnapshot, steps: number): void {
+    const world = this.world!
+    const solids = advance(snapshot.solids, steps)
+    world.boxes = solids
+    // Во время превращения сервер тела не двигает.
+    if (snapshot.phase === "morph") return
+    const supports = snapshot.players.filter((p) => p.id !== this.playerId && p.bracing && p.connected)
+    stepBody(body, frame, { world, solids, supports })
+  }
+
   /** Фиксированный шаг ввода/prediction, независимый от частоты рендера. */
   private pump(): void {
     const now = performance.now()
@@ -290,7 +343,8 @@ export class GameClient {
       // Не volatile: потерянный кадр — это расхождение prediction с сервером.
       this.socket.emit("input", [frame])
       this.previousPredicted = { x: this.predicted.x, y: this.predicted.y, z: this.predicted.z }
-      getController(this.predicted.form).step(this.predicted, frame, this.world)
+      const latest = this.snapshots[this.snapshots.length - 1]
+      if (latest) this.predictStep(this.predicted, frame, latest, this.pending.length)
     }
   }
 
@@ -338,7 +392,9 @@ export class GameClient {
     const carryables = lerpById(older.carryables, newer.carryables, t).map((item) =>
       me && item.carrierId === me.id ? { ...item, x: me.x, y: me.y + 0.65, z: me.z } : item,
     )
-    return { players, enemies: lerpById(older.enemies, newer.enemies, t), carryables, objects: latest.objects, phase: latest.phase }
+    // Платформы показываем там же, где их видит prediction (чуть впереди снапшота).
+    const solids = advance(latest.solids, Math.min(6, this.pending.length))
+    return { players, enemies: lerpById(older.enemies, newer.enemies, t), carryables, solids, objects: latest.objects, phase: latest.phase }
   }
 
   private updateHud(snapshot: MatchSnapshot): void {
@@ -353,6 +409,10 @@ export class GameClient {
       reviveProgress: Math.round((me?.reviveProgress || partner?.reviveProgress || 0) * 20) / 20,
       cocoonProgress: Math.round(snapshot.objects.cocoonProgress * 20) / 20,
       complete: snapshot.phase === "complete",
+      morphProgress: Math.round(snapshot.objects.morphProgress * 20) / 20,
+      goal: this.level?.checkpoints.find((c) => c.id === snapshot.objects.checkpointId)?.goal ?? null,
+      form: me?.form ?? this.hud.form,
+      chasing: snapshot.objects.chaseX !== null,
     })
   }
 }

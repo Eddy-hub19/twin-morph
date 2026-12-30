@@ -2,12 +2,14 @@
 
 import { Canvas } from "@react-three/fiber"
 import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "react"
-import { BUTTON_DIG, BUTTON_INTERACT, EMOTES, type Emote, type GameEvent } from "@/shared/sim3d/types"
+import { BUTTON_DIG, BUTTON_INTERACT, EMOTES, type Emote, type Form, type GameEvent } from "@/shared/sim3d/types"
 import { GameClient } from "../net/GameClient"
 import { VisualScene } from "../visualScene"
 import styles from "./Game3D.module.css"
 
 const EMOTE_LABELS: Record<Emote, string> = { wave: "👋", help: "🆘", here: "📍", yes: "👍" }
+/** Способность формы (кнопка F / X). */
+const ABILITY: Partial<Record<Form, string>> = { worm: "Рыть", frog: "Язык" }
 
 function createClient(): GameClient {
   const code = new URLSearchParams(window.location.search).get("room")
@@ -28,6 +30,38 @@ export default function Game3D() {
   }, [client])
 
   return <Session client={client} />
+}
+
+function Joystick({ client }: { client: GameClient }) {
+  const [knob, setKnob] = useState({ x: 0, y: 0 })
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    let x = (e.clientX - rect.left - rect.width / 2) / (rect.width / 2)
+    let y = (e.clientY - rect.top - rect.height / 2) / (rect.height / 2)
+    const length = Math.max(1, Math.hypot(x, y))
+    x /= length
+    y /= length
+    setKnob({ x, y })
+    client.input.setTouchMove(x, y)
+  }
+  const release = () => {
+    setKnob({ x: 0, y: 0 })
+    client.input.setTouchMove(0, 0)
+  }
+  return (
+    <div
+      className={styles.stick}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        move(e)
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && move(e)}
+      onPointerUp={release}
+      onPointerCancel={release}
+    >
+      <span style={{ transform: `translate(${knob.x * 36}px, ${knob.y * 36}px)` }} />
+    </div>
+  )
 }
 
 function Session({ client }: { client: GameClient }) {
@@ -55,6 +89,9 @@ function Session({ client }: { client: GameClient }) {
     const onKey = (event: KeyboardEvent) => {
       const index = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(event.code)
       if (index >= 0) client.emote(EMOTES[index])
+      const yaw = client.input.camera.getYaw()
+      if (event.code === "KeyQ") client.input.camera.setYaw(yaw + Math.PI / 4)
+      if (event.code === "KeyR") client.input.camera.setYaw(yaw - Math.PI / 4)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -69,23 +106,32 @@ function Session({ client }: { client: GameClient }) {
     onPointerUp: () => apply(false),
     onPointerCancel: () => apply(false),
   })
-  const move = (x: number, y: number) => hold((on) => client.input.setTouchMove(on ? x : 0, on ? y : 0))
   const button = (mask: number) => hold((on) => client.input.setTouchButton(mask, on))
+  const ability = ABILITY[hud.form]
 
   return (
     <div className={styles.root}>
       {view && (
-        <Canvas camera={{ fov: 50 }} dpr={[1, 2]}>
+        <Canvas camera={{ fov: 48 }} dpr={[1, 1.75]}>
           <VisualScene view={view} camera={client.input.camera} />
         </Canvas>
       )}
 
       <div className={styles.top}>
+        {/* Пустой блок держит сетку, пока глава не загружена. */}
+        <div className={hud.chapter ? styles.panel : undefined}>
+          <div className={styles.chapter}>{hud.chapter}</div>
+          {hud.goal && <div>{hud.goal}</div>}
+          {hud.status === "ready" && (
+            <button className={styles.link} onClick={() => client.requestRespawn()}>
+              Застряли? К контрольной точке
+            </button>
+          )}
+        </div>
         <div className={styles.panel}>
+          <div>💎 {hud.crystals}/{hud.crystalsTotal}</div>
           {hud.roomCode && <div>Комната <b>{hud.roomCode}</b></div>}
-          <div>
-            Напарник: {hud.partner === "online" ? "в игре" : hud.partner === "offline" ? "переподключается" : "ещё не вошёл"}
-          </div>
+          <div>Напарник: {hud.partner === "online" ? "в игре" : hud.partner === "offline" ? "переподключается" : "ещё не вошёл"}</div>
           {hud.partner !== "online" && hud.roomCode && (
             <button
               className={styles.link}
@@ -95,12 +141,10 @@ function Session({ client }: { client: GameClient }) {
             </button>
           )}
         </div>
-        <div className={styles.panel}>
-          💎 {hud.crystals}/{hud.crystalsTotal}
-        </div>
       </div>
 
       {emote && <div className={styles.emote}>{emote}</div>}
+      {hud.morphProgress > 0 && <div className={styles.flash} style={{ opacity: Math.max(0, (hud.morphProgress - 0.8) * 5) }} />}
 
       <div className={styles.center}>
         {hud.status === "connecting" && <div className={styles.panel}>Подключаемся… сервер может просыпаться до минуты</div>}
@@ -111,26 +155,23 @@ function Session({ client }: { client: GameClient }) {
             {hud.error} · <a href="/3d">Новая игра</a>
           </div>
         )}
+        {hud.chasing && <div className={styles.alarm}>Обвал! Вперёд!</div>}
+        {hud.morphProgress > 0 && <div className={styles.alarm}>Метаморфоза</div>}
         {hud.downed && <div className={styles.panel}>Вас сбили! Напарник может помочь, удерживая «действие»</div>}
         {hud.reviveProgress > 0 && <progress value={hud.reviveProgress} />}
-        {hud.cocoonProgress > 0 && <progress value={hud.cocoonProgress} />}
-        {hud.complete && <div className={styles.panel}>Метаморфоза! Уровень пройден. Муравьи — следующий уровень.</div>}
+        {hud.cocoonProgress > 0 && hud.morphProgress === 0 && <progress value={hud.cocoonProgress} />}
+        {hud.complete && <div className={styles.panel}>Все готовые главы пройдены. Следующая — «Глубина» — ещё в разработке.</div>}
       </div>
 
-      {hud.hint && !hud.complete && <div className={styles.hint}>{hud.hint}</div>}
-      <div className={styles.keys}>WASD — ползти · F — рыть · E — действие · Space/C — вверх/вниз · Q/R — камера · 1–4 — сигналы</div>
+      {hud.hint && !hud.complete && hud.morphProgress === 0 && <div className={styles.hint}>{hud.hint}</div>}
+      <div className={styles.keys}>
+        WASD — идти · F — способность · E — действие / замереть · Space/C — вверх/вниз · Q/R — камера · 1–4 — сигналы · геймпад поддерживается
+      </div>
 
       <div className={styles.touch}>
-        <div className={styles.pad}>
-          <span />
-          <button {...move(0, -1)}>▲</button>
-          <span />
-          <button {...move(-1, 0)}>◀</button>
-          <button {...move(0, 1)}>▼</button>
-          <button {...move(1, 0)}>▶</button>
-        </div>
+        <Joystick client={client} />
         <div className={styles.actions}>
-          <button {...button(BUTTON_DIG)}>Рыть</button>
+          {ability ? <button {...button(BUTTON_DIG)}>{ability}</button> : <span />}
           <button {...button(BUTTON_INTERACT)}>Действие</button>
           <button {...hold((on) => client.input.setTouchUp(on))}>Вверх</button>
           <button onClick={() => client.emote("here")}>📍</button>

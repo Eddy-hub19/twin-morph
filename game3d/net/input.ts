@@ -55,9 +55,30 @@ export class InputController {
     return Number(positive.some((k) => this.keys.has(k))) - Number(negative.some((k) => this.keys.has(k)))
   }
 
+  private previousBumpers = 0
+
+  /** Стандартная раскладка: левый стик, A вверх, B вниз, X способность,
+   * Y/RT действие, LB/RB камера. */
+  private gamepad(): { x: number; y: number; up: number; buttons: number } {
+    const pad = typeof navigator !== "undefined" ? navigator.getGamepads?.().find((p) => p?.connected) : null
+    if (!pad) return { x: 0, y: 0, up: 0, buttons: 0 }
+    const dead = (v: number) => (Math.abs(v) < 0.18 ? 0 : v)
+    const down = (i: number) => pad.buttons[i]?.pressed === true
+    const bumpers = Number(down(4)) - Number(down(5))
+    if (bumpers !== this.previousBumpers && bumpers !== 0) this.camera.setYaw(this.yaw + (bumpers * Math.PI) / 4)
+    this.previousBumpers = bumpers
+    return {
+      x: dead(pad.axes[0] ?? 0) + Number(down(15)) - Number(down(14)),
+      y: dead(pad.axes[1] ?? 0) + Number(down(13)) - Number(down(12)),
+      up: Number(down(0)) - Number(down(1)),
+      buttons: (down(2) ? BUTTON_DIG : 0) | (down(3) || down(7) ? BUTTON_INTERACT : 0),
+    }
+  }
+
   public sample(): RawInput {
-    const forward = this.axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]) - this.touch.y
-    const right = this.axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]) + this.touch.x
+    const pad = this.gamepad()
+    const forward = this.axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]) - this.touch.y - pad.y
+    const right = this.axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]) + this.touch.x + pad.x
     const sin = Math.sin(this.yaw)
     const cos = Math.cos(this.yaw)
     // yaw — куда смотрит камера: вперёд = (sin, cos), вправо = (-cos, sin).
@@ -68,8 +89,8 @@ export class InputController {
       mx /= length
       mz /= length
     }
-    const my = Math.max(-1, Math.min(1, this.axis(["Space"], ["KeyC", "ShiftLeft"]) + this.touch.up))
-    let buttons = this.touch.buttons
+    const my = Math.max(-1, Math.min(1, this.axis(["Space"], ["KeyC", "ShiftLeft"]) + this.touch.up + pad.up))
+    let buttons = this.touch.buttons | pad.buttons
     if (this.keys.has("KeyF")) buttons |= BUTTON_DIG
     if (this.keys.has("KeyE")) buttons |= BUTTON_INTERACT
     return { mx, my, mz, buttons }
