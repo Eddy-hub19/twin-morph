@@ -79,23 +79,72 @@ export function objects(root: T.Group, view: GameView) {
   }
   for (const item of level.carryables) {
     const g = place(item.position);
-    ball(g, geo, gold, 0, 0.15, 0, 0.13, 0.19, 0.13);
-    line(
-      g,
-      [
-        [0, 0.29, 0],
-        [0.06, 0.38, 0],
-        [0.14, 0.39, 0],
-      ],
-      0.025,
-      wood,
-    );
-    ball(g, geo, teal, 0.12, 0.4, 0, 0.09, 0.035, 0.052);
-    list.push(({ carryables }, t) => {
+    if (item.heavy) {
+      line(
+        g,
+        [
+          [0, 0, -0.85],
+          [0.08, 0.09, 0],
+          [0, 0, 0.85],
+        ],
+        0.12,
+        wood,
+      );
+      line(
+        g,
+        [
+          [0.08, 0.09, 0],
+          [0.26, 0.13, 0.36],
+          [0.41, 0.23, 0.47],
+        ],
+        0.045,
+        wood,
+      );
+    } else if (item.id.startsWith("leaf")) {
+      ball(g, geo, paint(0x68c455), 0, 0.08, 0, 0.39, 0.057, 0.22);
+      line(
+        g,
+        [
+          [-0.37, 0.11, 0],
+          [0, 0.14, 0],
+          [0.36, 0.11, 0],
+        ],
+        0.013,
+        milk,
+      );
+    } else {
+      ball(g, geo, gold, 0, 0.15, 0, 0.13, 0.19, 0.13);
+      line(
+        g,
+        [
+          [0, 0.29, 0],
+          [0.06, 0.38, 0],
+          [0.14, 0.39, 0],
+        ],
+        0.025,
+        wood,
+      );
+      ball(g, geo, teal, 0.12, 0.4, 0, 0.09, 0.035, 0.052);
+    }
+    list.push((frame, t) => {
+      const { carryables } = frame;
       const state = carryables.find((i) => i.id === item.id);
-      g.visible = !!state && !state.carrierId;
-      if (state) g.position.copy(state);
-      g.rotation.y = t;
+      g.visible = !!state;
+      if (state) {
+        g.position.copy(state);
+        if (state.carrierId) {
+          const carrier = frame.players.find((p) => p.id === state.carrierId);
+          const helper = frame.players.find((p) => p.id === state.helperId);
+          if (carrier && !item.heavy)
+            g.position.set(carrier.x, carrier.y + 0.65, carrier.z);
+          if (carrier && helper)
+            g.rotation.y = Math.atan2(
+              helper.x - carrier.x,
+              helper.z - carrier.z,
+            );
+        }
+      }
+      if (!item.heavy) g.rotation.y = t;
     });
   }
   for (const c of level.crystals) {
@@ -134,11 +183,11 @@ export function objects(root: T.Group, view: GameView) {
       light.material.opacity = active ? 0.69 : 0.24 + 0.1 * Math.sin(t * 2);
     });
   }
-  const gates = new Set<number>();
+  const gates = new Set<string>();
   for (const gate of level.gates) {
     const cell = gate.cells[0];
-    if (!cell || gates.has(cell.x)) continue;
-    gates.add(cell.x);
+    if (!cell || gates.has(cell.x + ":" + cell.z)) continue;
+    gates.add(cell.x + ":" + cell.z);
     const g = group(root, cell.x + 0.5, cell.y, cell.z + 1);
     for (let i = 0; i < 6; i++) {
       const z = i * 0.32 - 0.8;
@@ -155,9 +204,15 @@ export function objects(root: T.Group, view: GameView) {
       );
     }
     const light = shine(g, map, 0xffb058, 0, 0.55, 0, 1.8);
-    list.push((_, t, dt) => {
+    list.push((frame, t, dt) => {
       const closed = view.world.get(cell.x, cell.y, cell.z) !== 0;
-      g.scale.y = smooth(g.scale.y, closed ? 1 : 0, dt, 7);
+      const local = frame.players.find((p) => p.isLocal);
+      const height =
+        local &&
+        Math.hypot(local.x - g.position.x, local.z - g.position.z) < 2.9
+          ? 0.36
+          : 1;
+      g.scale.y = smooth(g.scale.y, closed ? height : 0, dt, 7);
       g.visible = g.scale.y > 0.02;
       light.material.opacity = 0.37 + 0.12 * Math.sin(t * 3);
     });
@@ -182,7 +237,7 @@ export function objects(root: T.Group, view: GameView) {
       1 + (0.02 + 0.07 * pulse) * Math.sin(t * (2 + pulse * 8)),
     );
     cocoon.rotation.y = t * (0.3 + pulse * 2);
-    cocoon.visible = phase !== "complete";
+    cocoon.visible = phase === "playing";
   });
   for (const e of level.enemies) {
     const g = place(e.from);

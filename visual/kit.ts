@@ -24,6 +24,9 @@ export interface Pose {
   speed: number;
   state: Motion;
   pitch?: number;
+  target?: T.Vector3;
+  extension?: number;
+  showSeed?: boolean;
 }
 export type Rig = {
   root: T.Group;

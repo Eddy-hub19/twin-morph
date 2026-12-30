@@ -107,7 +107,7 @@ export function twin(slot: number, form: Species, detail: number) {
         next.root.scale.set(emerge, emerge * (1 + glow * 0.3), emerge);
         if (next.root.visible) next.update(p, time, dt, glow);
       }
-      seed.visible = p.state === "carry";
+      seed.visible = p.state === "carry" && p.showSeed !== false;
       shadow.visible = p.state !== "climb" && p.state !== "swim";
       sleep = smooth(sleep, Number(p.state === "sleep"), dt);
       for (const mat of materials) {

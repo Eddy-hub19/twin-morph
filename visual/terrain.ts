@@ -3,7 +3,10 @@ import { Material } from "@/shared/sim3d/voxel";
 import type { WorldView } from "@/game3d/contracts/visual";
 import { mesh, paint, group } from "./kit";
 
-const palette = [0, 0x754356, 0x514768, 0xb77439, 0x35c9ce];
+const palette = [
+  0, 0x754356, 0x514768, 0xb77439, 0x35c9ce, 0x596678, 0x1f818f, 0xb34f3b,
+  0xc88842,
+];
 const sides = [
   [
     [0, 0, 0],
@@ -70,7 +73,7 @@ function grain() {
   tex.needsUpdate = true;
   return tex;
 }
-export function terrain(root: T.Group, world: WorldView) {
+export function terrain(root: T.Group, world: WorldView, outdoor = false) {
   const { size } = world;
   const surface = paint(0xffffff, 0.66);
   surface.vertexColors = true;
@@ -184,7 +187,7 @@ export function terrain(root: T.Group, world: WorldView) {
         for (let z = c.z; z < Math.min(size.z, c.z + 8); z++)
           for (let x = c.x; x < Math.min(size.x, c.x + 8); x++) {
             const id = world.get(x, y, z);
-            if (!id) continue;
+            if (!id || id === Material.Water) continue;
             const noise = Math.sin(
               x * 17.34 +
                 z * 24.67 +
@@ -194,15 +197,25 @@ export function terrain(root: T.Group, world: WorldView) {
             for (let f = 0; f < 6; f++) {
               const [dx, dy, dz] = offsets[f];
               const top = f === 3 && y === cut;
-              if (!top && world.get(x + dx, y + dy, z + dz) !== Material.Air)
+              const neighbor = world.get(x + dx, y + dy, z + dz);
+              if (
+                !top &&
+                neighbor !== Material.Air &&
+                neighbor !== Material.Water
+              )
                 continue;
               const n = positions.length / 3;
               faces.push(n, n + 1, n + 2, n, n + 2, n + 3);
-              const base = top
-                ? palette[id]
-                : id === Material.Rock && f === 3
-                  ? 0x956046
-                  : palette[id];
+              const base =
+                outdoor && id === Material.Soil && f === 3
+                  ? 0x7c9c4c
+                  : top
+                    ? palette[id]
+                    : id === Material.Rock && f === 3
+                      ? outdoor
+                        ? 0x87ad50
+                        : 0x956046
+                      : palette[id];
               color
                 .set(base)
                 .multiplyScalar((top ? 0.48 : 1.06) + noise * 0.12);
@@ -233,6 +246,7 @@ export function terrain(root: T.Group, world: WorldView) {
               const wall = offsets.some(
                 ([a, b, d]) => b === 0 && world.get(x + a, y + 1, z + d) !== 0,
               );
+              if (id === Material.Plank) continue;
               if (wall && noise > 0.65) {
                 const scale = 0.6 + 0.42 * noise;
                 for (let i = 0; i < 2; i++) {

@@ -7,21 +7,34 @@ import type { GameEvent } from "@/shared/sim3d/types";
 import { dispose, halo, mesh, shine, smooth, type Motion } from "./kit";
 import { terrain } from "./terrain";
 import { objects } from "./objects";
-import { twin, duration } from "./twin";
+import { twin } from "./twin";
+import { landscape } from "./landscape";
 
 function motion(p: RenderPlayer): Motion {
   if (!p.connected) return "sleep";
   if (p.downed) return "damage";
   if (p.climbing) return "climb";
   if (p.carrying) return "carry";
+  if (p.swimming) return "swim";
+  if (p.bracing) return "interaction";
+  if (p.form === "frog" && !p.grounded && p.vy > 0) return "jump";
   if (p.digging) return "dig";
   if (!p.grounded && p.vy < -0.5) return "fall";
-  return p.speed > 0.1 ? "movement" : "idle";
+  return p.speed > 3.8 ? "sprint" : p.speed > 0.1 ? "movement" : "idle";
 }
 function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
-  const ground = terrain(root, view.world);
+  const form = view.level.form;
+  const outdoor = form !== "worm";
+  const ground = terrain(root, view.world, outdoor);
+  const scenery = landscape(root, view);
+  const landing = [0, 0];
+  const airborne = [false, false];
+  const tongues = [0, 0];
+  const aims = [new T.Vector3(), new T.Vector3()];
   const updateObjects = objects(root, view);
-  const actors = [0, 1].map((i) => twin(i, "worm", 16));
+  const actors = [0, 1].map((i) =>
+    twin(i, form === "frog" || form === "ant" ? form : "worm", 16),
+  );
   actors.forEach((a) => root.add(a.root));
   const map = halo();
   const sun = new T.DirectionalLight(0xffd6a4, 2.15);
@@ -29,7 +42,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   sun.shadow.mapSize.setScalar(512);
   sun.shadow.normalBias = 0.009;
   sun.shadow.bias = -0.0003;
-  const rim = new T.PointLight(0x63deff, 6, 4.8);
+  const rim = new T.PointLight(outdoor ? 0xfff9a9 : 0x63deff, 6, 4.8);
   root.add(
     sun,
     sun.target,
@@ -88,7 +101,6 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   );
   root.add(motes);
   let time = 0,
-    elapsed = -1,
     idx = 0,
     yaw = camera.getYaw(),
     first = true;
@@ -97,6 +109,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
     unsubscribe() {
       unsubscribe();
       sun.shadow.dispose();
+      scenery.dispose();
     },
     update(cam: T.Camera, delta: number) {
       const dt = Math.min(delta, 0.1);
@@ -107,7 +120,6 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       const other = frame.players.find((p) => !p.isLocal);
       for (const event of events) {
         if (event.type === "metamorphosis") {
-          elapsed = 0;
           continue;
         }
         const fx = effects[idx++ % effects.length];
@@ -122,6 +134,10 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         } else if ("playerId" in event) {
           const player = frame.players.find((p) => p.id === event.playerId);
           if (!player) continue;
+          if (event.type === "tongue") {
+            tongues[player.slot] = 0.45;
+            aims[player.slot].set(event.x, event.y + 0.26, event.z);
+          }
           fx.glow.position.copy(player);
           fx.glow.position.y += 0.57;
         } else {
@@ -156,11 +172,12 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         );
       }
       events.length = 0;
-      if (elapsed >= 0) elapsed += delta;
       const progress =
-        elapsed >= 0
-          ? Math.min(1, elapsed / duration)
-          : Number(frame.phase === "complete");
+        frame.phase === "morph"
+          ? frame.objects.morphProgress
+          : frame.phase === "complete" && form !== "frog"
+            ? 1
+            : 0;
       const glow = Math.sin(progress * Math.PI);
       if (first) {
         target.copy(me);
@@ -172,10 +189,10 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       target.lerp(desired, 1 - Math.exp(-dt * 9));
       yaw = smooth(yaw, camera.getYaw(), dt, 9);
       const bearing = yaw + glow * 0.8;
-      const distance = 4.85 - 1.7 * glow;
+      const distance = (outdoor ? 5.8 : 4.85) - 1.7 * glow;
       cam.position.set(
         target.x - Math.sin(bearing) * distance * 0.65,
-        target.y + distance * (0.78 - glow * 0.29),
+        target.y + distance * ((outdoor ? 0.77 : 0.78) - glow * 0.29),
         target.z - Math.cos(bearing) * distance * 0.65,
       );
       cam.lookAt(target);
@@ -189,12 +206,31 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         Math.min(view.world.size.y - 1, Math.max(0, Math.floor(me.y + 0.01))),
       );
       updateObjects(frame, time, dt);
+      scenery.update(frame, time, dt);
       actors.forEach((a) => (a.root.visible = false));
       for (const p of frame.players) {
         const actor = actors[p.slot];
         actor.root.visible = true;
+        const slot = p.slot;
+        if (p.grounded && airborne[slot]) landing[slot] = 0.18;
+        airborne[slot] = !p.grounded && !p.swimming;
+        landing[slot] = Math.max(0, landing[slot] - dt);
+        tongues[slot] = Math.max(0, tongues[slot] - dt);
+        const state =
+          tongues[slot] > 0
+            ? "tongue"
+            : landing[slot] > 0 && form === "frog"
+              ? "land"
+              : motion(p);
         actor.update(
-          { ...p, state: motion(p), pitch: Math.sign(p.vy) },
+          {
+            ...p,
+            state,
+            pitch: Math.sign(p.vy),
+            target: aims[slot],
+            extension: Math.sin((tongues[slot] / 0.45) * Math.PI),
+            showSeed: false,
+          },
           time,
           dt,
           progress,
@@ -213,7 +249,9 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         const y = Math.floor(me.y);
         const u = (time * 0.72 + i * 0.63) % 1;
         const active =
-          view.world.get(x, y, z) === 0 && view.world.get(x, y - 1, z) !== 0;
+          !outdoor &&
+          view.world.get(x, y, z) === 0 &&
+          view.world.get(x, y - 1, z) !== 0;
         dummy.position.set(x + 0.26, y + 1.48 * (1 - u * u), z + 0.68);
         dummy.scale
           .set(0.017, 0.024 + u * 0.027, 0.017)
@@ -270,8 +308,11 @@ export function VisualScene(props: VisualSceneProps) {
     const root = new T.Group();
     scene.add(root);
     Object.assign(scene, {
-      background: new T.Color(0x301a42),
-      fog: new T.FogExp2(0x482855, 0.104),
+      background: new T.Color(view.level.form === "worm" ? 0x301a42 : 0xc5e4d8),
+      fog: new T.FogExp2(
+        view.level.form === "worm" ? 0x482855 : 0xc5e4d8,
+        view.level.form === "worm" ? 0.104 : 0.061,
+      ),
     });
     const previous = { enabled: gl.shadowMap.enabled, type: gl.shadowMap.type };
     Object.assign(gl.shadowMap, { enabled: true, type: T.PCFShadowMap });

@@ -107,6 +107,14 @@ export function frog(color: number, detail: number): Rig {
       tongue.scale.z =
         lick * (0.14 + 1.72 * Math.pow(Math.sin(phase * 1.3), 2));
       tongue.rotation.x = -0.14 * Math.sin(phase * 1.3);
+      if (p.target && p.state === "tongue") {
+        const end = head.worldToLocal(p.target.clone()).sub(tongue.position);
+        tongue.quaternion.setFromUnitVectors(
+          new T.Vector3(0, 0, 1),
+          end.clone().normalize(),
+        );
+        tongue.scale.z = end.length() * (p.extension ?? 1);
+      } else tongue.rotation.y = 0;
       skin.emissive.setRGB(glow * 0.74, glow * 0.48, glow * 0.1);
       for (const { hip, knee, front, s } of legs) {
         hip.rotation.x = kick * 1.24;

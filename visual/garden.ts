@@ -2,9 +2,10 @@ import * as T from "three";
 import { ball, group, line, mesh, paint } from "./kit";
 
 export function garden(
-  scene: T.Scene,
+  scene: T.Object3D,
   stage: "garden" | "nest" | "nursery" | "store",
   quality: number,
+  campaign = false,
 ) {
   const nest = stage !== "garden";
   const random = T.MathUtils.seededRandom;
@@ -18,6 +19,7 @@ export function garden(
   const floor = mesh(scene, new T.PlaneGeometry(44, 44), meadow);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
+  if (campaign) floor.visible = false;
   const leaves = paint(0x7abc38);
   const dew = new T.MeshPhongMaterial({
     color: 0xaeeeff,
@@ -32,12 +34,16 @@ export function garden(
     opacity: 0.64,
   });
   const plants: T.Group[] = [];
-  const ground = new T.InstancedMesh(geo, stone, 260);
+  const ground = new T.InstancedMesh(geo, stone, campaign ? 60 : 260);
   scene.add(ground);
   const pebble = new T.Object3D();
   for (let i = 0; i < ground.count; i++) {
     const size = 0.016 + random() * 0.068;
-    pebble.position.set(random() * 15 - 7.5, 0, random() * 6 - 3);
+    pebble.position.set(
+      random() * 15 - 7.5,
+      0,
+      campaign ? -random() * 3 - 1 : random() * 6 - 3,
+    );
     pebble.scale.set(size, size * 0.42, size * 0.73);
     pebble.updateMatrix();
     ground.setMatrixAt(i, pebble.matrix);

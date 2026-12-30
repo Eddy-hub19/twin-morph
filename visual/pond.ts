@@ -2,7 +2,7 @@ import * as T from "three";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import { ball, group, line, mesh, paint, type Pose } from "./kit";
 
-export function pond(scene: T.Scene, quality: number) {
+export function pond(scene: T.Object3D, quality: number, campaign = false) {
   const random = T.MathUtils.seededRandom;
   random(927);
   const data = new Uint8Array(128 * 128 * 4);
@@ -23,15 +23,18 @@ export function pond(scene: T.Scene, quality: number) {
   normals.wrapS = normals.wrapT = T.RepeatWrapping;
   normals.needsUpdate = true;
   const size = quality > 1 ? 512 : 256;
-  const water = new Water(new T.PlaneGeometry(50, 50), {
-    textureWidth: size,
-    textureHeight: size,
-    waterNormals: normals,
-    waterColor: 0x147e86,
-    sunDirection: new T.Vector3(-0.4, 0.5, -0.4).normalize(),
-    distortionScale: 2.2,
-    fog: true,
-  });
+  const water = new Water(
+    new T.PlaneGeometry(campaign ? 10 : 50, campaign ? 12 : 50),
+    {
+      textureWidth: size,
+      textureHeight: size,
+      waterNormals: normals,
+      waterColor: 0x147e86,
+      sunDirection: new T.Vector3(-0.4, 0.5, -0.4).normalize(),
+      distortionScale: 2.2,
+      fog: true,
+    },
+  );
   water.rotation.x = -Math.PI / 2;
   scene.add(water);
   const geo = new T.SphereGeometry(1, 16, 10);
@@ -53,11 +56,19 @@ export function pond(scene: T.Scene, quality: number) {
   );
   const pads: T.Group[] = [];
   for (let i = 0; i < 21; i++) {
-    const x = i < 2 ? i * 1.7 - 0.85 : random() * 15 - 7.5;
-    const z = i < 2 ? 0 : -1.4 - random() * 4;
+    const x = campaign
+      ? random() * 10 - 5
+      : i < 2
+        ? i * 1.7 - 0.85
+        : random() * 15 - 7.5;
+    const z = campaign ? -4.8 + random() * 2 : i < 2 ? 0 : -1.4 - random() * 4;
     const leaf = group(scene, x, 0.04, z);
     pads.push(leaf);
-    const radius = i < 2 ? 0.81 : 0.35 + random() * 0.74;
+    const radius = campaign
+      ? 0.42 + random() * 0.46
+      : i < 2
+        ? 0.81
+        : 0.35 + random() * 0.74;
     const disk = mesh(leaf, pad, moss);
     disk.scale.set(radius, 1, radius);
     disk.rotation.y = random() * 6;
@@ -82,12 +93,12 @@ export function pond(scene: T.Scene, quality: number) {
   }
   for (let i = 0; i < 34; i++) {
     const x = random() * 18 - 9;
-    const z = -5 - random() * 4;
+    const z = campaign ? -6.6 - random() * 2 : -5 - random() * 4;
     const h = 0.7 + random() * 2;
     ball(scene, geo, stone, x, 0.4, z, 0.64 + random() * 1.1, h, 1.02);
     ball(scene, geo, moss, x, h + 0.37, z, 0.62, 0.19, 0.72);
     if (Math.abs(x) < 1.6) continue;
-    const reed = group(scene, x, 0, z + 2);
+    const reed = group(scene, x, 0, z + (campaign ? 0.6 : 2));
     const height = 1.8 + random() * 3;
     line(
       reed,
