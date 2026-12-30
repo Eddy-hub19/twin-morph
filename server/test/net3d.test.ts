@@ -21,7 +21,7 @@ let server: ReturnType<typeof spawn>
 
 async function startServer(): Promise<void> {
   server = spawn("node", ["dist/server/src/main.js"], {
-    env: { ...process.env, PORT: String(PORT), PROGRESS_DIR: directory },
+    env: { ...process.env, PORT: String(PORT), PROGRESS_DIR: directory, DEV_TOOLS_KEY: "net-test-dev-key" },
     stdio: "ignore",
   })
   for (let i = 0; i < 100; i++) {
@@ -125,4 +125,27 @@ test("вход, синхронизация мира, prediction, реконне�
   // Сохранение делается на контрольных точках и при выходе всех игроков.
   assert.equal(loaded.hash, world.hash)
   later.socket.disconnect()
+})
+
+test("инструменты разработчика по сети: без ключа отказ, с ключом переход и reload обоим", async () => {
+  const a = await client("dev-a")
+  assert.ok(a.ack.ok)
+  const b = await client("dev-b", a.ack.roomCode)
+  let reloads = 0
+  b.socket.on("reload", () => reloads++)
+  const command = { type: "warp", levelId: "tide", checkpointId: "cp.basin" }
+  const refused = await a.socket.emitWithAck("dev", { key: "guess", command })
+  assert.equal(refused.ok, false)
+  await sleep(200)
+  assert.equal(a.latest().levelId, "roots")
+  assert.ok((await a.socket.emitWithAck("dev", { key: "net-test-dev-key", command })).ok)
+  await sleep(300)
+  assert.equal(reloads, 1)
+  const resync = await b.socket.emitWithAck("resync")
+  assert.ok(resync.ok)
+  assert.equal(resync.levelId, "tide")
+  const spot = getLevel("tide").checkpoints.find((c) => c.id === "cp.basin")!.position
+  for (const player of resync.snapshot.players) assert.ok(Math.abs(player.x - spot.x) < 1.5, `игрок у контрольной точки: ${player.x}`)
+  a.socket.disconnect()
+  b.socket.disconnect()
 })
