@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import type { ComposedLevel } from "../../../shared/sim3d/levels/compose"
 import { BUTTON_INTERACT, type Vec3 } from "../../../shared/sim3d/types"
+import { isSolid } from "../../../shared/sim3d/voxel"
 import type { Order } from "../bot"
 import type { Pair } from "../harness"
 
@@ -54,17 +55,45 @@ export function script(game: Pair, level: ComposedLevel, sectionId: string) {
     },
     use: (id: Id) => press(id, BUTTON_INTERACT),
     /** Идти, замирая, когда враг рядом. */
-    sneak: (id: Id, p: Vec3, label: string, radius = 4) => {
+    sneak: (id: Id, p: Vec3, label: string, radius = 4, outrun = false) => {
       for (let i = 0; i < 3000; i++) {
         if (at(id, p)) return
         const me = player(id)
-        const near = snapshot().enemies.some((e) => !e.stunned && Math.hypot(e.x - me.x, e.z - me.z) < radius)
+        // Замираем, пока враг впереди по пути; от того, что позади, убегаем.
+        const near = snapshot().enemies.some((e) => {
+          const distance = Math.hypot(e.x - me.x, e.z - me.z)
+          const ahead = (e.x - me.x) * (p.x - me.x) + (e.z - me.z) * (p.z - me.z) > 0
+          return !e.stunned && (outrun ? distance < 1.2 || (ahead && distance < radius) : distance < radius)
+        })
         step(...solo(id, near ? { buttons: BUTTON_INTERACT } : { goto: p }))
       }
       assert.fail(`${label}: не прокрались ${JSON.stringify(player(id))}`)
     },
     wait: (ticks: number) => {
       for (let i = 0; i < ticks; i++) step({}, {})
+    },
+    /** Бежать напрямую, прыгая только перед провалом или стенкой. */
+    parkour: (a: Vec3 | null, b: Vec3 | null, label: string) => {
+      const order = (id: Id, target: Vec3 | null): Order => {
+        if (!target) return {}
+        const me = player(id)
+        const dx = target.x - me.x
+        const dz = target.z - me.z
+        const length = Math.hypot(dx, dz)
+        if (length < 0.15) return {}
+        const world = game.match.world
+        const x = Math.floor(me.x + (dx / length) * 0.55)
+        const z = Math.floor(me.z + (dz / length) * 0.55)
+        const y = Math.floor(me.y + 0.1)
+        const gap = me.grounded && !isSolid(world.get(x, y - 1, z))
+        const wall = isSolid(world.get(x, y, z))
+        return { steer: target, my: gap || wall ? 1 : 0 }
+      }
+      for (let i = 0; i < 1500; i++) {
+        if ((!a || at("a", a, 0.5)) && (!b || at("b", b, 0.5))) return
+        step(order("a", a), order("b", b))
+      }
+      assert.fail(`${label}: не добежали ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z]))}`)
     },
     /** Оба в кокон и держать «действие». */
     cocoon: (a: Vec3, b: Vec3) => {

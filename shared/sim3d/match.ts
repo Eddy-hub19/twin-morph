@@ -658,7 +658,7 @@ export class Match {
       // Тяжёлое в одиночку не поднять: лежит, пока не подойдёт второй.
       if (carrier && heavy && !near(carrier.body, item, HEAVY_REACH)) this.release(item)
       // Уроненное в провал или воду тоже возвращается.
-      const lost = !item.socketId && this.level.hazards.some((h) => item.x > h.min.x && item.x < h.max.x && item.z > h.min.z && item.z < h.max.z && item.y < 1.1)
+      const lost = !item.socketId && this.level.hazards.some((h) => item.x > h.min.x && item.x < h.max.x && item.z > h.min.z && item.z < h.max.z && item.y < h.max.y + 0.5 && item.y > h.min.y - 2)
       if (lost) this.sendHome(item)
       if (!item.socketId) {
         const shape = { halfWidth: 0.2, height: 0.4 }

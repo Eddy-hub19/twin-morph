@@ -2,13 +2,18 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { ComposedLevel } from "../../shared/sim3d/levels/compose"
+import { anthill as anthillLevel } from "../../shared/sim3d/levels/anthill"
 import { roots as rootsLevel } from "../../shared/sim3d/levels/roots"
 import { SIM_HZ } from "../../shared/sim3d/physics"
 import { createPair, type Pair } from "./harness"
 import { script, type Scripts } from "./scripts/common"
+import { anthill } from "./scripts/anthill"
 import { roots } from "./scripts/roots"
 
-const CHAPTERS: [ComposedLevel, Scripts][] = [[rootsLevel, roots]]
+const CHAPTERS: [ComposedLevel, Scripts][] = [
+  [rootsLevel, roots],
+  [anthillLevel, anthill],
+]
 
 const entry = (scripts: Scripts, id: string) => {
   const found = scripts[id]
