@@ -64,14 +64,12 @@ export default function Lab() {
     const engine = createEngine(canvas.current!, quality, stage);
     let id = 0,
       last = performance.now(),
-      time = 0,
       phase = 0,
       elapsed = 0,
       previous: Motion = "idle";
     function tick(now: number) {
       const dt = Math.min(0.08, (now - last) / 1000);
       last = now;
-      time += dt;
       const { motion, focus } = controls.current;
       if (previous !== motion) {
         elapsed = 0;

@@ -27,9 +27,20 @@ export function twin(slot: number, form: Species, detail: number) {
   pivot.add(model.root);
   if (next) pivot.add(next.root);
   const map = halo();
-  const shadow = shine(root, map, 0x200e27, 0, 0.015, 0, 1.4);
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(1.6, 1.6),
+    new T.MeshBasicMaterial({
+      color: 0x2d0d32,
+      map,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.03;
+  root.add(shadow);
   shadow.material.blending = T.NormalBlending;
-  shadow.material.opacity = 0.85;
+  shadow.material.opacity = 0.6;
   const flare = shine(root, map, 0xffbd57, 0, 0.33, 0, 2.4);
   const spark = new T.BufferGeometry();
   const dots = new T.BufferAttribute(new Float32Array(72 * 3), 3);
@@ -92,7 +103,7 @@ export function twin(slot: number, form: Species, detail: number) {
         if (next.root.visible) next.update(p, time, dt, glow);
       }
       seed.visible = p.state === "carry";
-      shadow.visible = p.state !== "climb";
+      shadow.visible = p.state !== "climb" && p.state !== "swim";
       sleep = smooth(sleep, Number(p.state === "sleep"), dt);
       for (const mat of materials) {
         const transparent = sleep > 0.01;
