@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { LEVELS } from "../../shared/sim3d/levels"
+import { roots } from "../../shared/sim3d/levels/roots"
 import { EMPTY, rooms } from "../../shared/sim3d/levels/kit"
 import { Match } from "../../shared/sim3d/match"
 import { Material } from "../../shared/sim3d/voxel"
@@ -71,25 +72,31 @@ test("сохранение восстанавливает уровень, про
   assert.equal(Match.restore(anthill.serialize()).level.id, "anthill")
 })
 
+/** Сдвиг из прежних координат секции в координаты главы. */
+const shift = (id: string) => {
+  const section = roots.sections.find((s) => s.id === id)!
+  return section.x - section.base
+}
+
 test("обвал догоняет стоящих и отсыпает тоннель заново", () => {
-  const game = createPair(4)
-  const world = game.match.world
+  const save = new Match("roots", 4).serialize()
+  const dx = shift("seed")
   // Открытое состояние перед тоннелем восстанавливаем из сохранения.
-  const save = game.match.serialize()
-  const match = Match.restore({ ...save, checkpointId: "cp-chase", latched: ["socket-cocoon"] })
+  const match = Match.restore({ ...save, checkpointId: "cp.seed.chase", latched: ["seed.nest"] })
   match.addPlayer("a")
   match.addPlayer("b")
+  const soilBefore = match.world.get(dx + 132, 1, 15)
   const events: string[] = []
   let seq = 0
-  const soilBefore = world.get(132, 1, 15)
   for (let i = 0; i < 900 && !events.includes("chaseReset"); i++) {
     const x = match.takeSnapshot().players[0].x
-    const frame = { seq: ++seq, mx: x < 131.4 ? 1 : 0, my: 0, mz: 0, buttons: x < 131.4 ? 1 : 0 }
+    const moving = x < dx + 131.4
+    const frame = { seq: ++seq, mx: moving ? 1 : 0, my: 0, mz: 0, buttons: moving ? 1 : 0 }
     match.tick(new Map([["a", [frame]], ["b", [frame]]]))
     events.push(...match.takeSnapshot().events.map((e) => e.type))
   }
   assert.ok(events.includes("chaseStarted") && events.includes("chaseReset"), events.join(","))
-  assert.equal(match.world.get(131, 1, 15), soilBefore)
+  assert.equal(match.world.get(dx + 131, 1, 15), soilBefore)
 })
 
 test("удерживая «действие», персонаж замирает", () => {
@@ -116,6 +123,6 @@ test("камень не загнать за плиту, а уроненное в
 
 test("с восточной стороны уступа всегда есть дорога назад", () => {
   const climbable = new Set<number>([Material.Soil])
-  assert.ok(climbable.has(createLevelWorld(LEVELS[0], 1).get(72, 2, 15)))
+  assert.ok(climbable.has(createLevelWorld(LEVELS[0], 1).get(shift("ladder") + 72, 2, 15)))
   assert.ok(climbable.has(createLevelWorld(LEVELS[1], 1).get(66, 2, 13)))
 })

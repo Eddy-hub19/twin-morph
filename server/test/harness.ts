@@ -6,8 +6,9 @@ import { botInput, type Order } from "./bot"
 
 export const P = (x: number, z: number, y = 1): Vec3 => ({ x: x + 0.5, y, z: z + 0.5 })
 
-export function createPair(seed: number, levelId = LEVELS[0].id) {
-  const match = new Match(levelId, seed)
+export function createPair(seed: number, levelId = LEVELS[0].id, start?: { checkpoint: string; latched?: string[] }) {
+  let match = new Match(levelId, seed)
+  if (start) match = Match.restore({ ...match.serialize(), checkpointId: start.checkpoint, latched: start.latched ?? [] })
   match.addPlayer("a")
   match.addPlayer("b")
   let snapshot: MatchSnapshot = match.takeSnapshot()
@@ -44,6 +45,13 @@ export function createPair(seed: number, levelId = LEVELS[0].id) {
     step(id === "a" ? { buttons } : {}, id === "b" ? { buttons } : {})
     step({}, {})
   }
-  return { match, step, run, at, press, player, events, snapshot: () => snapshot }
+  /** «Сервер перезапустился»: матч собирается заново из сохранения. */
+  const reload = () => {
+    match = Match.restore(match.serialize())
+    match.addPlayer("a", 0)
+    match.addPlayer("b", 1)
+    snapshot = match.takeSnapshot()
+  }
+  return { get match() { return match }, step, run, at, press, player, events, reload, seed, snapshot: () => snapshot }
 }
 export type Pair = ReturnType<typeof createPair>
