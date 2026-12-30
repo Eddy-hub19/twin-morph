@@ -159,6 +159,8 @@ export interface ObjectState {
   chase: { id: string; axis: "x" | "y"; front: number } | null
   /** id действующих сейчас течений. */
   flows: string[]
+  /** id приливов, у которых сейчас высокая вода. */
+  tides: string[]
 }
 
 export type CellChange = [index: number, material: number]

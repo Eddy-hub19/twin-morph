@@ -6,7 +6,7 @@ export type Look = "leaf" | "branch" | "seed" | "egg" | "stone" | "crumb" | "pea
 
 /** beetle — патруль, spider — быстрый сторож, centipede — длинный обход,
  * dragonfly — летает, pike — плавает и не боится языка. */
-export type EnemyKind = "beetle" | "spider" | "centipede" | "dragonfly" | "pike"
+export type EnemyKind = "beetle" | "spider" | "centipede" | "dragonfly" | "pike" | "jelly" | "gull"
 
 export interface Current {
   id: string
@@ -16,6 +16,20 @@ export interface Current {
   flow: Vec3
   /** Любой из этих сигналов выключает течение. */
   offBy?: string[]
+  /** Действует только во время высокой воды этого прилива. */
+  tide?: string
+}
+
+/** Прилив: объём то заливается водой, то осушается. */
+export interface Tide {
+  id: string
+  min: Vec3
+  max: Vec3
+  /** Секунды низкой и высокой воды. */
+  low: number
+  high: number
+  /** Любой из этих сигналов навсегда оставляет воду низкой. */
+  stopBy?: string[]
 }
 
 export interface Chase {
@@ -28,6 +42,8 @@ export interface Chase {
   /** Оба дальше этой координаты — спаслись. */
   end: number
   speed: number
+  /** Что гонится: по умолчанию обвал (X) или подъём (Y). */
+  look?: "collapse" | "flood" | "moray"
 }
 
 /**
@@ -47,6 +63,7 @@ export interface LevelDefinition {
   /** heavy — нужны двое или валун. */
   plates: { id: string; position: Vec3; heavy?: boolean }[]
   currents?: Current[]
+  tides?: Tide[]
   /** Коряги и стебли, к которым лягушка подтягивается языком. */
   anchors?: { id: string; position: Vec3 }[]
   /** Декорации: визуал ставит сцену вокруг точки. Виды — в VISUAL_GUIDELINES. */

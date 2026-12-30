@@ -12,6 +12,9 @@ const DASH_COOLDOWN = 1
 const DASH_MULTIPLIER = 2.8
 /** Замерший выше по течению напарник прикрывает в этом радиусе. */
 const SHELTER_RADIUS = 2.5
+/** Краб идёт прямо вот с такой долей боковой скорости. */
+const CRAB_FORWARD = 0.35
+const CRAB_TURN = 7
 
 export interface StepEnv {
   world: VoxelWorld
@@ -40,6 +43,10 @@ export interface FormController {
   /** Плавает во всех трёх измерениях, на суше почти беспомощна. */
   swims3d?: boolean
   dashes?: boolean
+  /** Быстр боком и медлен вперёд; с клешнями (способность) смотрит вперёд. */
+  sideways?: boolean
+  /** Множитель скорости с ношей. */
+  carry?: number
 }
 
 const worm: FormController = { shape: { halfWidth: 0.34, height: 0.62 }, speed: 3.6, climbSpeed: 2.6, jump: 0, swims: false, canDig: true, tongueRange: 0 }
@@ -49,6 +56,7 @@ export const CONTROLLERS: Partial<Record<Form, FormController>> = {
   ant: { shape: { halfWidth: 0.32, height: 0.6 }, speed: 4.4, climbSpeed: 3.8, jump: 6.8, swims: false, canDig: false, tongueRange: 0 },
   frog: { shape: { halfWidth: 0.34, height: 0.62 }, speed: 3.8, climbSpeed: 0, jump: 11, swims: true, canDig: false, tongueRange: 7 },
   fish: { shape: { halfWidth: 0.32, height: 0.55 }, speed: 3.6, climbSpeed: 0, jump: 5, swims: true, canDig: false, tongueRange: 0, swims3d: true, dashes: true },
+  crab: { shape: { halfWidth: 0.36, height: 0.5 }, speed: 4.2, climbSpeed: 0, jump: 6, swims: false, canDig: true, tongueRange: 0, sideways: true, carry: 0.85 },
 }
 
 export function getController(form: Form): FormController {
@@ -104,7 +112,7 @@ export function stepBody(body: PlayerBody, input: InputFrame, env: StepEnv): voi
   body.dashFor = Math.max(0, body.dashFor - SIM_DT)
   body.dashCooldown = Math.max(0, body.dashCooldown - SIM_DT)
   const still = body.downed || body.bracing
-  const multiplier = body.carrying ? CARRY_MULTIPLIER : 1
+  const multiplier = body.carrying ? (form.carry ?? CARRY_MULTIPLIER) : 1
   let mx = still ? 0 : input.mx
   let mz = still ? 0 : input.mz
   const my = still ? 0 : input.my
@@ -113,13 +121,27 @@ export function stepBody(body: PlayerBody, input: InputFrame, env: StepEnv): voi
     mx /= length
     mz /= length
   }
-  if (length > 0.01) body.yaw = Math.atan2(mx, mz)
+  const wading = form.sideways === true && touchesCell(world, body.x, body.y + 0.1, body.z, shape, (m) => m === Material.Water)
+  let gait = 1
+  if (length > 0.01) {
+    const heading = Math.atan2(mx, mz)
+    if (form.sideways) {
+      // Панцирь разворачивается боком к ходу; с клешнями — лицом.
+      const clawing = (input.buttons & BUTTON_DIG) !== 0
+      const turnTo = (target: number) => Math.atan2(Math.sin(target - body.yaw), Math.cos(target - body.yaw))
+      const left = turnTo(heading + Math.PI / 2)
+      const right = turnTo(heading - Math.PI / 2)
+      const delta = clawing ? turnTo(heading) : Math.abs(left) <= Math.abs(right) ? left : right
+      body.yaw += Math.sign(delta) * Math.min(Math.abs(delta), CRAB_TURN * SIM_DT)
+      gait = CRAB_FORWARD + (1 - CRAB_FORWARD) * Math.abs(Math.sin(heading - body.yaw))
+    } else body.yaw = heading
+  }
 
   if (form.dashes && !still && !body.carrying && body.swimming && body.dashCooldown <= 0 && input.buttons & BUTTON_DIG) {
     body.dashFor = DASH_SECONDS
     body.dashCooldown = DASH_COOLDOWN
   }
-  let speed = form.speed * multiplier
+  let speed = form.speed * multiplier * gait * (wading ? 0.8 : 1)
   if (form.swims3d && !body.swimming) speed *= 0.35
   if (body.dashFor > 0) {
     speed *= DASH_MULTIPLIER
@@ -132,7 +154,7 @@ export function stepBody(body: PlayerBody, input: InputFrame, env: StepEnv): voi
   let driftX = 0
   let driftY = 0
   let driftZ = 0
-  if (body.swimming && !body.bracing && body.dashFor <= 0) {
+  if ((body.swimming || wading) && !body.bracing && body.dashFor <= 0) {
     for (const current of env.currents ?? []) {
       const { min, max, flow } = current
       if (body.x < min.x || body.x > max.x || body.y < min.y || body.y > max.y || body.z < min.z || body.z > max.z) continue

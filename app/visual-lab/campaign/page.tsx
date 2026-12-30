@@ -81,6 +81,7 @@ function preview(level: LevelDefinition, index: number): GameView {
         morphProgress: 0,
         chaseX: null,
         chase: null,
+        tides: [],
         flows: (level.currents ?? []).map((c) => c.id),
       },
     }),

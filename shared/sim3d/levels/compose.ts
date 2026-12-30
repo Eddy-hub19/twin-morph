@@ -164,7 +164,7 @@ export class Kit {
       focus: focus && this.at(...focus),
     })
   }
-  public current(name: string, from: P3, to: P3, flow: P3, offBy?: string[]): void {
+  public current(name: string, from: P3, to: P3, flow: P3, offBy?: string[], tide?: string): void {
     const min = this.corner(from)
     const max = this.corner(to)
     this.out.currents.push({
@@ -173,7 +173,14 @@ export class Kit {
       max: { x: max.x + 1, y: max.y + 1, z: max.z + 1 },
       flow: { x: flow[0], y: flow[1], z: flow[2] },
       offBy: offBy && this.ids(offBy),
+      tide: tide && this.id(tide),
     })
+  }
+  /** Прилив заливает клетки from..to включительно. */
+  public tide(name: string, from: P3, to: P3, low: number, high: number, stopBy?: string[]): void {
+    const min = this.corner(from)
+    const max = this.corner(to)
+    this.out.tides.push({ id: this.id(name), min, max: { x: max.x + 1, y: max.y + 1, z: max.z + 1 }, low, high, stopBy: stopBy && this.ids(stopBy) })
   }
   public anchor(name: string, x: number, y: number, z: number): void {
     this.out.anchors.push({ id: this.id(name), position: this.at(x, y, z) })
@@ -181,7 +188,7 @@ export class Kit {
   public decor(kind: string, x: number, y: number, z: number): void {
     this.out.decor.push({ kind, position: this.at(x, y, z) })
   }
-  public chase(name: string, axis: Chase["axis"], from: P3, to: P3, start: number, end: number, speed: number): void {
+  public chase(name: string, axis: Chase["axis"], from: P3, to: P3, start: number, end: number, speed: number, look?: Chase["look"]): void {
     const min = this.corner(from)
     const max = this.corner(to)
     const shift = axis === "x" ? this.dx : this.dy
@@ -193,6 +200,7 @@ export class Kit {
       start: start + shift,
       end: end + shift,
       speed,
+      look,
     })
   }
   public cocoon(x: number, y: number, z: number, requires: string[] = []): void {
@@ -232,6 +240,7 @@ export function compose(meta: ChapterMeta, sections: Section[]): ComposedLevel {
     enemies: [],
     hints: [],
     currents: [],
+    tides: [],
     anchors: [],
     decor: [],
     story: [],

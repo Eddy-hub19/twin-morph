@@ -42,10 +42,15 @@ const ENEMY_KINDS = {
   centipede: { patrol: 2.8, chase: 3, sight: 3, air: false, tongue: false },
   dragonfly: { patrol: 2.4, chase: 3, sight: 5, air: true, tongue: true },
   pike: { patrol: 1.8, chase: 3, sight: 5.5, air: true, tongue: false },
+  jelly: { patrol: 1, chase: 1, sight: 1.4, air: true, tongue: false },
+  gull: { patrol: 3, chase: 3.6, sight: 5, air: true, tongue: false },
 } as const
 const STUN_SECONDS = 5
 /** Окно, за которое второй должен ударить по той же клетке рывком. */
 const DOUBLE_DASH_SECONDS = 0.8
+/** Досягаемость щелчка клешнёй перед собой. */
+const PINCH_REACH = 1.4
+const FLOAT_SPEED = 1.2
 
 interface MatchPlayer {
   id: string
@@ -121,6 +126,8 @@ export class Match {
   private cocoonFor = 0
   private morphFor = 0
   private chase: ObjectState["chase"] = null
+  private tideHigh = new Set<string>()
+  private tideTicks = 0
   private dashHits = new Map<number, { playerId: string; tick: number }>()
   private digDamage = new Map<number, number>()
   private pendingCells = new Map<number, number>()
@@ -153,6 +160,8 @@ export class Match {
     this.morphFor = 0
     this.chase = null
     this.dashHits.clear()
+    this.tideHigh.clear()
+    this.tideTicks = 0
     this.phase = "playing"
     this.world.boxes = this.solids()
   }
@@ -279,6 +288,7 @@ export class Match {
       this.updateMorph(inputs)
       return
     }
+    this.updateTides()
     this.updateMovers()
     this.updateBlocks()
     this.world.boxes = this.solids()
@@ -312,6 +322,33 @@ export class Match {
     return this.pressedPlates.has(id) || this.latched.has(id)
   }
 
+  private updateTides(): void {
+    this.tideTicks += 1
+    for (const tide of this.level.tides ?? []) {
+      const phase = (this.tideTicks * SIM_DT) % (tide.low + tide.high)
+      const stopped = tide.stopBy?.some((id) => this.signal(id)) === true
+      // После восстановления вода в клетках может не совпадать с фазой.
+      const high = !stopped && phase >= tide.low
+      if (high === this.tideHigh.has(tide.id) && this.tideTicks > 1) continue
+      if (high) this.tideHigh.add(tide.id)
+      else this.tideHigh.delete(tide.id)
+      for (let y = tide.min.y; y < tide.max.y; y++)
+        for (let z = tide.min.z; z < tide.max.z; z++)
+          for (let x = tide.min.x; x < tide.max.x; x++) {
+            const material = this.world.get(x, y, z)
+            if (material === (high ? Material.Air : Material.Water)) this.setCell(this.world.index(x, y, z), high ? Material.Water : Material.Air)
+          }
+    }
+  }
+
+  /** Замерший краб принимает падающий камень на панцирь. */
+  private jammed(solid: SolidState, x: number, y: number, z: number): boolean {
+    const box = { x, y, z, w: solid.w, h: solid.h, d: solid.d }
+    return this.activePlayers().some(
+      (p) => p.body.form === "crab" && p.body.bracing && overlapsBox(box, p.body.x, p.body.y, p.body.z, shapeOf(p)),
+    )
+  }
+
   private updateMovers(): void {
     for (const [i, mover] of this.movers.entries()) {
       const def = this.level.movers[i]
@@ -332,12 +369,16 @@ export class Match {
       const x = def.from.x + (def.to.x - def.from.x) * t
       const y = def.from.y + (def.to.y - def.from.y) * t
       const z = def.from.z + (def.to.z - def.from.z) * t
+      if (def.crush && this.jammed(mover, x, y, z)) {
+        Object.assign(mover, { vx: 0, vy: 0, vz: 0 })
+        continue
+      }
       Object.assign(mover, { t, x, y, z, vx: (x - mover.x) / SIM_DT, vy: (y - mover.y) / SIM_DT, vz: (z - mover.z) / SIM_DT })
     }
   }
 
   /** Свободен ли объём валуна: клетки, другие тела и игроки. */
-  private blockFits(block: SolidState, x: number, y: number, z: number): boolean {
+  private blockFits(block: SolidState, x: number, y: number, z: number, lifting = false): boolean {
     const e = 1e-4
     for (let cy = Math.floor(y + e); cy <= Math.floor(y + block.h - e); cy++)
       for (let cz = Math.floor(z + e); cz <= Math.floor(z + block.d - e); cz++)
@@ -346,11 +387,13 @@ export class Match {
       o.id !== block.id && x + block.w > o.x + e && x < o.x + o.w - e && y + block.h > o.y + e && y < o.y + o.h - e && z + block.d > o.z + e && z < o.z + o.d - e
     if ([...this.blocks, ...this.movers].some(overlaps)) return false
     const moved = { x, y, z, w: block.w, h: block.h, d: block.d }
-    return !this.activePlayers().some((p) => overlapsBox(moved, p.body.x, p.body.y, p.body.z, shapeOf(p)))
+    // Всплывающий плот не останавливают те, кто на нём стоит: он их поднимает.
+    const top = block.y + block.h - 0.15
+    return !this.activePlayers().some((p) => !(lifting && p.body.y >= top) && overlapsBox(moved, p.body.x, p.body.y, p.body.z, shapeOf(p)))
   }
 
-  private onWater(block: SolidState): boolean {
-    const y = Math.floor(block.y - 0.05)
+  private onWater(block: SolidState, offset: number): boolean {
+    const y = Math.floor(block.y + offset)
     for (let z = Math.floor(block.z + 1e-4); z <= Math.floor(block.z + block.d - 1e-4); z++)
       for (let x = Math.floor(block.x + 1e-4); x <= Math.floor(block.x + block.w - 1e-4); x++)
         if (this.world.get(x, y, z) === Material.Water) return true
@@ -362,7 +405,9 @@ export class Match {
       const def = this.level.blocks[i]
       const before = { x: block.x, y: block.y, z: block.z }
       const fallen = Math.round(Math.max(block.y - 6 * SIM_DT, Math.floor(block.y - 1e-4)) * 1000) / 1000
-      if (block.y > 0 && !(def.floats && this.onWater(block)) && this.blockFits(block, block.x, fallen, block.z)) block.y = fallen
+      const raised = Math.round((block.y + FLOAT_SPEED * SIM_DT) * 1000) / 1000
+      if (def.floats && this.onWater(block, 0.05) && this.blockFits(block, block.x, raised, block.z, true)) block.y = raised
+      else if (block.y > 0 && !(def.floats && this.onWater(block, -0.05)) && this.blockFits(block, block.x, fallen, block.z)) block.y = fallen
       else {
         const axis = def.axis
         const size = axis === "x" ? block.w : block.d
@@ -421,6 +466,7 @@ export class Match {
     const form = getController(player.body.form)
     if (input.buttons & BUTTON_DIG && form.canDig && !player.body.carrying) this.dig(player, input)
     if (pressed & BUTTON_DIG && form.tongueRange > 0) this.tongue(player, form.tongueRange)
+    if (pressed & BUTTON_DIG && form.sideways) this.pinch(player)
     if (pressed & BUTTON_INTERACT) this.interact(player)
   }
 
@@ -457,7 +503,9 @@ export class Match {
   }
 
   private flows(): string[] {
-    return (this.level.currents ?? []).filter((c) => !c.offBy?.some((id) => this.signal(id))).map((c) => c.id)
+    return (this.level.currents ?? [])
+      .filter((c) => !c.offBy?.some((id) => this.signal(id)) && (!c.tide || this.tideHigh.has(c.tide)))
+      .map((c) => c.id)
   }
 
   /** Рывок: хрупкое (Clay) ломается одним, плотное (Soil) — только двумя подряд. */
@@ -562,6 +610,14 @@ export class Match {
     } else {
       this.events.push({ type: "tongue", playerId: player.id, x: body.x + Math.sin(body.yaw) * 2, y: body.y, z: body.z + Math.cos(body.yaw) * 2, hit: false })
     }
+  }
+
+  /** Щелчок клешнёй: рычаг или мелкий враг прямо перед панцирем или рядом. */
+  private pinch(player: MatchPlayer): void {
+    const { body } = player
+    const lever = this.level.levers.find((l) => !this.latched.has(l.id) && near(body, l.position, PINCH_REACH))
+    if (lever) this.pull(lever)
+    for (const enemy of this.enemies) if (near(enemy, body, PINCH_REACH)) this.stun(enemy)
   }
 
   private pull(lever: LevelDefinition["levers"][number]): void {
@@ -1011,6 +1067,7 @@ export class Match {
       chaseX: this.chase?.axis === "x" ? this.chase.front : null,
       chase: this.chase,
       flows: this.flows(),
+      tides: [...this.tideHigh],
     }
   }
 
