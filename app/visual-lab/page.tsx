@@ -1,4 +1,5 @@
 "use client";
+import { WebGLRenderer } from "three";
 import { useEffect, useRef, useState } from "react";
 import { createEngine, type Stage, type Frame } from "@/visual/engine";
 import { type Motion, type Pose } from "@/visual/kit";
@@ -7,7 +8,9 @@ import { duration } from "@/visual/twin";
 const stages = {
   cave: "Корни",
   garden: "Сад",
-  nest: "Муравейник",
+  nest: "Муравейник · вход",
+  nursery: "Муравейник · личинки",
+  store: "Муравейник · кладовая",
   pond: "Пруд",
 };
 const actions: Record<Stage, Motion[]> = {
@@ -29,8 +32,20 @@ const actions: Record<Stage, Motion[]> = {
     "interaction",
     "fall",
     "climb",
+    "morph",
   ],
-  nest: ["idle", "movement", "sprint", "carry", "interaction", "fall", "climb"],
+  nest: [
+    "idle",
+    "movement",
+    "sprint",
+    "carry",
+    "interaction",
+    "fall",
+    "climb",
+    "morph",
+  ],
+  nursery: ["idle", "movement", "carry", "interaction", "morph"],
+  store: ["idle", "movement", "carry", "interaction", "morph"],
   pond: ["idle", "jump", "swim", "tongue"],
 };
 const labels: Partial<Record<Motion, string>> = {
@@ -52,6 +67,7 @@ const labels: Partial<Record<Motion, string>> = {
 
 export default function Lab() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const renderer = useRef<WebGLRenderer | null>(null);
   const [quality, setQuality] = useState(2);
   const [stage, setStage] = useState<Stage>("cave");
   const [focus, setFocus] = useState<Frame["focus"]>("pair");
@@ -61,7 +77,15 @@ export default function Lab() {
     controls.current = { motion, focus };
   }, [motion, focus]);
   useEffect(() => {
-    const engine = createEngine(canvas.current!, quality, stage);
+    const gl = new WebGLRenderer({ canvas: canvas.current!, antialias: true });
+    renderer.current = gl;
+    return () => {
+      gl.dispose();
+      renderer.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const engine = createEngine(renderer.current!, quality, stage);
     let id = 0,
       last = performance.now(),
       phase = 0,

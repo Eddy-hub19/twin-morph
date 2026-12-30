@@ -23,7 +23,12 @@ export function twin(slot: number, form: Species, detail: number) {
     form === "frog" ? [0x72c856, 0x35baa2][slot] : colors[slot],
     detail,
   );
-  const next = form === "worm" ? ant(colors[slot], detail) : null;
+  const next =
+    form === "worm"
+      ? ant(colors[slot], detail)
+      : form === "ant"
+        ? frog([0x72c856, 0x35baa2][slot], detail)
+        : null;
   pivot.add(model.root);
   if (next) pivot.add(next.root);
   const map = halo();
@@ -113,7 +118,7 @@ export function twin(slot: number, form: Species, detail: number) {
         }
         mat.opacity = 1 - 0.58 * sleep;
       }
-      flare.material.opacity = glow * 0.95 + charge * 0.36;
+      flare.material.opacity = glow * 0.74 + charge * 0.36;
       flare.position.y = 0.33 + pivot.position.y;
       sparks.visible = glow > 0.01;
       if (sparks.visible) {

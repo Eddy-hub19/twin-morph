@@ -5,20 +5,20 @@ import { pond } from "./pond";
 import { dispose, type Pose } from "./kit";
 import { twin } from "./twin";
 
-export type Stage = "cave" | "garden" | "nest" | "pond";
+export type Stage = "cave" | "garden" | "nest" | "nursery" | "store" | "pond";
 export interface Frame {
   players: [Pose, Pose];
   focus: 0 | 1 | "pair";
   morph: number;
 }
 export function createEngine(
-  canvas: HTMLCanvasElement,
+  renderer: T.WebGLRenderer,
   quality: number,
   stage: Stage,
 ) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: quality > 0 });
+  const canvas = renderer.domElement;
   const scene = new T.Scene();
-  const inside = stage === "cave" || stage === "nest";
+  const inside = stage !== "garden" && stage !== "pond";
   scene.background = new T.Color(inside ? 0x321e42 : 0xfff0ca);
   scene.fog = new T.FogExp2(
     inside ? 0x542e61 : 0xc0e9dc,
@@ -27,9 +27,7 @@ export function createEngine(
   const camera = new T.PerspectiveCamera(42, 1, 0.03, 44);
   const tunnel = stage === "cave" ? cave(scene, quality) : null;
   const plants =
-    stage === "garden" || stage === "nest"
-      ? garden(scene, stage === "nest", quality)
-      : null;
+    stage !== "pond" && stage !== "cave" ? garden(scene, stage, quality) : null;
   const lake = stage === "pond" ? pond(scene, quality) : null;
   const form = stage === "cave" ? "worm" : stage === "pond" ? "frog" : "ant";
   const players = [0, 1].map((i) => twin(i, form, 16 + quality * 4));
@@ -44,7 +42,17 @@ export function createEngine(
   renderer.shadowMap.enabled = sun.castShadow;
   sun.shadow.mapSize.setScalar(quality > 1 ? 1024 : 512);
   scene.add(sun, sun.target);
-  const rim = new T.PointLight(inside ? 0x4bddff : 0xffeda4, 8, 6);
+  const rim = new T.PointLight(
+    stage === "nursery"
+      ? 0xfda4d1
+      : stage === "store"
+        ? 0xffaa4a
+        : inside
+          ? 0x4bddff
+          : 0xffeda4,
+    8,
+    6,
+  );
   scene.add(rim);
   const target = new T.Vector3();
   const offset = new T.Vector3();
@@ -115,7 +123,7 @@ export function createEngine(
       lake?.dispose();
       dispose(scene);
       sun.shadow.dispose();
-      renderer.dispose();
+      renderer.renderLists.dispose();
     },
   };
 }

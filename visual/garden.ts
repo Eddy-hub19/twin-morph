@@ -1,13 +1,20 @@
 import * as T from "three";
 import { ball, group, line, mesh, paint } from "./kit";
 
-export function garden(scene: T.Scene, nest: boolean, quality: number) {
+export function garden(
+  scene: T.Scene,
+  stage: "garden" | "nest" | "nursery" | "store",
+  quality: number,
+) {
+  const nest = stage !== "garden";
   const random = T.MathUtils.seededRandom;
   random(839);
   const geo = new T.SphereGeometry(1, 14, 9);
   const bark = paint(0x81503a);
   const meadow = paint(nest ? 0x925642 : 0x8bae45);
-  const stone = paint(0x976754);
+  const stone = paint(
+    stage === "nursery" ? 0x8e5371 : stage === "store" ? 0xb5723d : 0x976754,
+  );
   const floor = mesh(scene, new T.PlaneGeometry(44, 44), meadow);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -144,7 +151,7 @@ export function garden(scene: T.Scene, nest: boolean, quality: number) {
         0.12,
       );
       hatch.scale.y *= 0.82;
-      if (i % 2 === 0)
+      if (stage === "nursery")
         for (let j = 0; j < 6; j++)
           ball(
             plant,
@@ -203,8 +210,64 @@ export function garden(scene: T.Scene, nest: boolean, quality: number) {
       ball(flower, geo, pollen, 0, 0, 0.1, 0.24, 0.24, 0.13);
     }
   }
+  if (nest) {
+    const amber = paint(0xffb548);
+    const milk = paint(0xffe9b9);
+    const silk = paint(0xe898bb);
+    const gem = paint(0xffd172);
+    gem.emissive.set(0xff9228);
+    for (let i = 0; i < 7; i++) {
+      const x = i * 1.75 - 5.5;
+      const nestBed = group(scene, x, 0, -1.62 - random() * 0.5);
+      if (stage === "nursery") {
+        ball(nestBed, geo, silk, 0, 0.02, 0, 0.61, 0.16, 0.51);
+        for (let j = 0; j < 4; j++) {
+          const larva = group(
+            nestBed,
+            (j - 1.5) * 0.21,
+            0.18,
+            0.15 * Math.sin(j),
+          );
+          larva.rotation.z = 0.2 * Math.sin(j);
+          for (let k = 0; k < 5; k++)
+            ball(larva, geo, milk, 0, 0.04 * k, -0.08 * k, 0.107, 0.107, 0.105);
+          ball(larva, geo, amber, 0, 0.19, -0.32, 0.116);
+        }
+      } else if (stage === "store") {
+        for (let j = 0; j < 18; j++) {
+          const a = j * 2.4;
+          const r = 0.42 * (1 - j / 20);
+          const grain = ball(
+            nestBed,
+            geo,
+            j % 3 === 0 ? amber : milk,
+            r * Math.cos(a),
+            0.13 + j * 0.027,
+            r * Math.sin(a),
+            0.105,
+            0.143,
+            0.086,
+          );
+          grain.rotation.set(a, 0, j);
+        }
+      } else {
+        for (let j = 0; j < 3; j++)
+          ball(
+            nestBed,
+            geo,
+            gem,
+            0.08 * j,
+            0.22 + j * 0.08,
+            0,
+            0.046,
+            0.076,
+            0.046,
+          );
+      }
+    }
+  }
   for (let i = 0; i < 5; i++) {
-    const z = -1.2 - random();
+    const z = nest ? -2.1 - random() : -1.2 - random();
     const stem = group(scene, i * 2.7 - 5, 0, z);
     const cap = paint(0xe26546);
     ball(stem, geo, petals[2], 0, 0.38, 0, 0.13, 0.48, 0.13);
