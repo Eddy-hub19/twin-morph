@@ -1,5 +1,5 @@
 import * as T from "three";
-export type Species = "worm" | "ant" | "frog" | "fish";
+export type Species = "worm" | "ant" | "frog" | "fish" | "crab";
 export type Motion =
   | "idle"
   | "movement"

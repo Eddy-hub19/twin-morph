@@ -34,6 +34,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const landing = [0, 0];
   const airborne = [false, false];
   const tongues = [0, 0];
+  const interactions = [0, 0];
   const aims = [new T.Vector3(), new T.Vector3()];
   const pullTarget: (string | null)[] = [null, null];
   const updateObjects = objects(environment, view);
@@ -41,7 +42,9 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const actors = [0, 1].map((i) =>
     twin(
       i,
-      form === "fish" || form === "frog" || form === "ant" ? form : "worm",
+      form === "crab" || form === "fish" || form === "frog" || form === "ant"
+        ? form
+        : "worm",
       16,
     ),
   );
@@ -141,6 +144,8 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         } else if ("playerId" in event) {
           const player = frame.players.find((p) => p.id === event.playerId);
           if (!player) continue;
+          if (event.type === "crystal" || event.type === "revived")
+            interactions[player.slot] = 0.4;
           if (event.type === "tongue") {
             tongues[player.slot] = 0.45;
             const target = frame.players.find(
@@ -186,7 +191,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       const progress =
         frame.phase === "morph"
           ? frame.objects.morphProgress
-          : frame.phase === "complete" && form !== "fish"
+          : frame.phase === "complete"
             ? 1
             : 0;
       const glow = Math.sin(progress * Math.PI);
@@ -206,13 +211,13 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       desired.y += 0.26 + glow * 0.44;
       target.lerp(desired, 1 - Math.exp(-dt * 9));
       yaw = smooth(yaw, camera.getYaw(), dt, 9);
-      const bearing = yaw + progress * Math.PI * 1.2;
+      const bearing = yaw + Math.sin(progress * Math.PI) * Math.PI * 0.63;
       const distance =
         (outdoor ? 6.4 : 5.35) * (1 + Math.max(0, 0.85 - aspect) * 0.65) -
-        1.7 * glow;
+        (form === "frog" || form === "fish" ? 2.65 : 1.7) * glow;
       cam.position.set(
         target.x - Math.sin(bearing) * distance * 0.65,
-        target.y + distance * ((outdoor ? 0.77 : 0.78) - glow * 0.29),
+        target.y + distance * ((outdoor ? 0.77 : 0.78) - glow * 0.47),
         target.z - Math.cos(bearing) * distance * 0.65,
       );
       cam.lookAt(target);
@@ -243,12 +248,20 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         );
         if (pulled && tongues[slot] > 0)
           aims[slot].set(pulled.x, pulled.y + 0.26, pulled.z);
+        interactions[slot] = Math.max(0, interactions[slot] - dt);
         const state =
-          tongues[slot] > 0
-            ? "tongue"
-            : landing[slot] > 0 && form === "frog"
-              ? "land"
-              : motion(p);
+          form === "fish" &&
+          interactions[slot] > 0 &&
+          !p.carrying &&
+          !p.bracing &&
+          !p.downed &&
+          p.dashFor <= 0
+            ? "interaction"
+            : tongues[slot] > 0
+              ? "tongue"
+              : landing[slot] > 0 && form === "frog"
+                ? "land"
+                : motion(p);
         actor.update(
           {
             ...p,

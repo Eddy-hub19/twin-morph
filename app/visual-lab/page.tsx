@@ -48,7 +48,16 @@ const actions: Record<Stage, Motion[]> = {
   nursery: ["idle", "movement", "carry", "interaction", "morph"],
   store: ["idle", "movement", "carry", "interaction", "morph"],
   pond: ["idle", "jump", "swim", "tongue", "morph"],
-  reef: ["idle", "swim", "dash", "brace", "damage"],
+  reef: [
+    "idle",
+    "swim",
+    "dash",
+    "brace",
+    "carry",
+    "interaction",
+    "damage",
+    "morph",
+  ],
 };
 const labels: Partial<Record<Motion, string>> = {
   idle: "Покой",
@@ -134,7 +143,7 @@ export default function Lab() {
         state,
         yaw,
         speed,
-        pitch: Math.cos(elapsed * 2),
+        pitch: Math.cos(elapsed * 2) * (stage === "reef" ? 2.8 : 1),
       };
       engine.render(
         {

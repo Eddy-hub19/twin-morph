@@ -150,7 +150,7 @@ export function createEngine(
         .normalize();
       camera.position
         .copy(target)
-        .addScaledVector(offset, distance * (1 - 0.13 * glow));
+        .addScaledVector(offset, distance * (1 - 0.26 * glow));
       camera.lookAt(target);
       sun.target.position.copy(target);
       sun.position.copy(target).add(new T.Vector3(2, 5, 3));
