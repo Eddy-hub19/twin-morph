@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { after, before, test } from "node:test"
 // socket.io-client стоит в корневом package.json (его использует Next).
 import { io } from "../../node_modules/socket.io-client"
-import { getController } from "../../shared/sim3d/controllers"
+import { stepBody } from "../../shared/sim3d/controllers"
 import { getLevel } from "../../shared/sim3d/levels"
 import { SIM_DT } from "../../shared/sim3d/physics"
 import { PROTOCOL_VERSION, type Join3DAck } from "../../shared/sim3d/protocol"
@@ -94,7 +94,7 @@ test("вход, синхронизация мира, prediction, реконне�
   const initial = a.ack.snapshot.players.find((p) => p.id === me.id)!
   const predicted: PlayerBody = { ...initial }
   const replay = createLevelWorld(getLevel(a.ack.levelId), a.ack.seed)
-  for (const frame of frames) getController("worm").step(predicted, frame, replay)
+  for (const frame of frames) stepBody(predicted, frame, { world: replay, solids: [], supports: [] })
   assert.ok(me.x > initial.x + 3, "A продвинулся")
 
   // Реконнект тем же sessionId: то же место, тот же мир.

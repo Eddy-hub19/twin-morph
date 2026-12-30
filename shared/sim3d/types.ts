@@ -25,6 +25,7 @@ export type Form =
   | "firefly"
   | "butterfly"
 
+/** «Способность формы»: червь роет, лягушка стреляет языком. */
 export const BUTTON_DIG = 1
 export const BUTTON_INTERACT = 2
 
@@ -50,6 +51,14 @@ export interface PlayerBody {
   climbing: boolean
   downed: boolean
   carrying: boolean
+  /** Замер и держит напарника («живая лестница»); жуки такого не замечают. */
+  bracing: boolean
+  swimming: boolean
+  /** Секунды, пока тело тянет язык напарника, и куда. */
+  pullFor: number
+  pullX: number
+  pullY: number
+  pullZ: number
   form: Form
 }
 
@@ -72,12 +81,29 @@ export interface EnemySnapshot {
   alert: boolean
 }
 
+/** Подвижное твёрдое тело: платформа, давящий корень или валун. Скорость нужна
+ * клиенту, чтобы предсказывать езду на нём. */
+export interface SolidState {
+  id: string
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  d: number
+  vx: number
+  vy: number
+  vz: number
+}
+
 export interface CarryableSnapshot {
   id: string
   x: number
   y: number
   z: number
   carrierId: string | null
+  /** Второй носильщик тяжёлого предмета. */
+  helperId: string | null
   socketId: string | null
 }
 
@@ -95,12 +121,18 @@ export type GameEvent =
   | { type: "revived"; playerId: string; byPlayerId: string | null }
   | { type: "respawned"; playerId: string }
   | { type: "metamorphosis"; from: Form; to: Form }
+  | { type: "levelStarted"; levelId: string }
+  | { type: "tongue"; playerId: string; x: number; y: number; z: number; hit: boolean }
+  | { type: "crumble"; groupId: string }
+  | { type: "chaseStarted" }
+  | { type: "chaseReset" }
   | { type: "emote"; playerId: string; emote: Emote }
 
 export const EMOTES = ["wave", "help", "here", "yes"] as const
 export type Emote = (typeof EMOTES)[number]
 
-export type MatchPhase = "playing" | "complete"
+/** morph — идёт сцена превращения; complete — пройдены все готовые уровни. */
+export type MatchPhase = "playing" | "morph" | "complete"
 
 /** Состояние объектов уровня (всё, кроме игроков, врагов и клеток). */
 export interface ObjectState {
@@ -110,18 +142,25 @@ export interface ObjectState {
   openGates: string[]
   collectedCrystals: string[]
   checkpointId: string | null
-  /** [0..1] прогресс метаморфозы в коконе. */
+  /** [0..1] прогресс запуска метаморфозы в коконе. */
   cocoonProgress: number
+  /** [0..1] ход самой сцены превращения. */
+  morphProgress: number
+  /** Фронт обвала по X, null — погоня не идёт. */
+  chaseX: number | null
 }
 
 export type CellChange = [index: number, material: number]
 
 export interface MatchSnapshot {
   tick: number
+  levelId: string
+  seed: number
   phase: MatchPhase
   players: PlayerSnapshot[]
   enemies: EnemySnapshot[]
   carryables: CarryableSnapshot[]
+  solids: SolidState[]
   objects: ObjectState
   /** Клетки, изменённые с прошлого снапшота. */
   cells: CellChange[]

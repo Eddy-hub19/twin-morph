@@ -1,7 +1,10 @@
 import type { LevelDefinition } from "../level"
-import { level1 } from "./level1"
+import { anthill } from "./anthill"
+import { pond } from "./pond"
+import { roots } from "./roots"
 
-export const LEVELS: LevelDefinition[] = [level1]
+/** Порядок кампании: следующий уровень открывается метаморфозой. */
+export const LEVELS: LevelDefinition[] = [roots, anthill, pond]
 
 export function getLevel(id: string): LevelDefinition {
   const level = LEVELS.find((candidate) => candidate.id === id)

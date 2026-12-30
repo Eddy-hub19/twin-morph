@@ -5,6 +5,8 @@ import type { MatchSave } from "../../../shared/sim3d/match"
 
 export interface CampaignSave extends MatchSave {
   roomCode: string
+  /** Кто за каким персонажем: после перезапуска игроки получают своих. */
+  seats: { sessionId: string; slot: 0 | 1 }[]
   savedAt: number
 }
 
@@ -26,7 +28,7 @@ export class ProgressStore {
   public load(roomCode: string): CampaignSave | null {
     try {
       const save = JSON.parse(readFileSync(this.path(roomCode), "utf8")) as CampaignSave
-      return save.version === 1 ? save : null
+      return save.version === 2 ? save : null
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.logger.warn(`Не прочитано сохранение: ${String(error)}`)
       return null

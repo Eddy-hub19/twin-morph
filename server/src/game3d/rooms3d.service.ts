@@ -6,7 +6,7 @@ import { Match } from "../../../shared/sim3d/match"
 import { SIM_HZ } from "../../../shared/sim3d/physics"
 import { MAX_INPUTS_PER_PACKET, SNAPSHOT_EVERY_TICKS } from "../../../shared/sim3d/protocol"
 import { EMOTES, type Emote, type InputFrame, type MatchSnapshot } from "../../../shared/sim3d/types"
-import { ProgressStore } from "./progress.store"
+import { ProgressStore, type CampaignSave } from "./progress.store"
 
 /** Комната без подключённых игроков выгружается из памяти (прогресс — на диске). */
 const IDLE_ROOM_MS = 10 * 60_000
@@ -32,6 +32,8 @@ export interface Room3D {
   match: Match
   seats: Seat[]
   idleSince: number | null
+  /** Места из сохранения: чей персонаж какой. */
+  reserved: CampaignSave["seats"]
   savedRevision: number
   ticks: number
 }
@@ -90,7 +92,9 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
         room.seats = room.seats.filter((s) => s !== stale)
       }
       seat = { playerId: randomUUID(), sessionId, socketId: null, queue: [], lastSeq: 0, starved: 0, budget: 0 }
-      room.match.addPlayer(seat.playerId)
+      // Вернувшийся после перезапуска получает прежний слот.
+      const slot = room.reserved.find((r) => r.sessionId === sessionId)?.slot
+      room.match.addPlayer(seat.playerId, slot)
       room.seats.push(seat)
     }
     const replacedSocketId = seat.socketId !== socketId ? seat.socketId : null
@@ -150,11 +154,11 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     if (live) return live
     const save = /^[A-Z0-9]{6}$/.test(code) ? this.store.load(code) : null
     if (!save) throw new Error("Комната не найдена")
-    return this.register(code, Match.restore(save))
+    return this.register(code, Match.restore(save), save.seats)
   }
 
-  private register(code: string, match: Match): Room3D {
-    const room: Room3D = { code, match, seats: [], idleSince: null, savedRevision: match.saveRevision, ticks: 0 }
+  private register(code: string, match: Match, reserved: CampaignSave["seats"] = []): Room3D {
+    const room: Room3D = { code, match, seats: [], idleSince: null, reserved, savedRevision: match.saveRevision, ticks: 0 }
     this.rooms.set(code, room)
     this.persist(room)
     return room
@@ -162,7 +166,10 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
 
   private persist(room: Room3D): void {
     room.savedRevision = room.match.saveRevision
-    this.store.save({ ...room.match.serialize(), roomCode: room.code, savedAt: Date.now() })
+    const live = room.seats.map((s) => ({ sessionId: s.sessionId, slot: room.match.slotOf(s.playerId) }))
+    // Ещё не вернувшиеся сохраняют за собой место.
+    const absent = room.reserved.filter((r) => !live.some((s) => s.sessionId === r.sessionId || s.slot === r.slot))
+    this.store.save({ ...room.match.serialize(), roomCode: room.code, seats: [...live, ...absent], savedAt: Date.now() })
   }
 
   private tick(): void {

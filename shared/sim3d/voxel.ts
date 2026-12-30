@@ -6,8 +6,27 @@ export const Material = {
   Rock: 2,
   Root: 3,
   Crystal: 4,
+  /** Отполированный камень: по нему не залезть. */
+  Slick: 5,
+  /** Не твёрдая: в ней плавают. */
+  Water: 6,
+  /** Плотная глина: роется вчетверо дольше — вдвоём заметно быстрее. */
+  Clay: 7,
+  Plank: 8,
 } as const
 export type MaterialId = (typeof Material)[keyof typeof Material]
+
+export const isSolid = (material: number): boolean => material !== Material.Air && material !== Material.Water
+
+/** Подвижная преграда: минимальный угол и размеры. */
+export interface Box {
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  d: number
+}
 
 export interface GridSize {
   x: number
@@ -25,6 +44,8 @@ function mix(index: number, material: number): number {
 export class VoxelWorld {
   public readonly cells: Uint8Array
   private checksum = 0
+  /** Платформы и валуны текущего шага; задаёт тот, кто шагает симуляцию. */
+  public boxes: readonly Box[] = []
 
   constructor(public readonly size: GridSize) {
     this.cells = new Uint8Array(size.x * size.y * size.z)
