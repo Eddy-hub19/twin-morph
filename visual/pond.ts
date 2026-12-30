@@ -2,7 +2,8 @@ import * as T from "three";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import { ball, group, line, mesh, paint, type Pose } from "./kit";
 
-export function pond(scene: T.Object3D, quality: number, campaign = false) {
+export function pond(scene: T.Object3D, quality: number, width?: number) {
+  const campaign = width !== undefined;
   const random = T.MathUtils.seededRandom;
   random(927);
   const data = new Uint8Array(128 * 128 * 4);
@@ -24,7 +25,7 @@ export function pond(scene: T.Object3D, quality: number, campaign = false) {
   normals.needsUpdate = true;
   const size = quality > 1 ? 512 : 256;
   const water = new Water(
-    new T.PlaneGeometry(campaign ? 10 : 50, campaign ? 12 : 50),
+    new T.PlaneGeometry(width ?? 50, campaign ? 12 : 50),
     {
       textureWidth: size,
       textureHeight: size,
@@ -57,7 +58,7 @@ export function pond(scene: T.Object3D, quality: number, campaign = false) {
   const pads: T.Group[] = [];
   for (let i = 0; i < 21; i++) {
     const x = campaign
-      ? random() * 10 - 5
+      ? (random() - 0.5) * width
       : i < 2
         ? i * 1.7 - 0.85
         : random() * 15 - 7.5;

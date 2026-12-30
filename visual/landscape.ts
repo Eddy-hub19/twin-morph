@@ -57,8 +57,12 @@ export function landscape(root: T.Group, view: GameView) {
     areas.push(g);
     return g;
   };
-  const pool = level.form === "frog" ? area(17, 2.94, 12) : null;
-  const lake = pool ? pond(pool, 1, true) : null;
+  const pools = level.form === "frog" ? [
+    { center: 17, width: 10 }, { center: 54, width: 10 }, { center: 77, width: 6 },
+  ].map(({center, width}) => {
+    const pool = area(center, 2.94, 12);
+    return { pool, lake: pond(pool, 1, width) };
+  }) : [];
 
   if (level.form === "ant") {
     for (const [x, z, stage] of [
@@ -199,11 +203,12 @@ export function landscape(root: T.Group, view: GameView) {
         area.visible = Math.abs(local.x - area.position.x) < 16;
 
       updates.forEach((fn) => fn(time));
-      if (lake && pool && pool.visible) {
+      for (const { pool, lake } of pools) {
+        if (!pool.visible) continue;
         const poses = frame.players.map((p) => ({
           ...p,
           state: p.swimming ? "swim" : "idle",
-          x: p.x - 17,
+          x: p.x - pool.position.x,
           z: p.z - 12,
         })) as Pose[];
         if (poses.length === 1) poses.push({ ...poses[0], state: "idle" });
@@ -215,7 +220,7 @@ export function landscape(root: T.Group, view: GameView) {
       }
     },
     dispose() {
-      lake?.dispose();
+      for (const {lake} of pools) lake.dispose();
     },
   };
 }

@@ -172,7 +172,7 @@ export function playAnthill(game: Pair) {
   run({ steer: P(97, 13, 4) }, { steer: P(97, 14, 4) }, () => at("a", P(97, 13, 4)) && at("b", P(97, 14, 4)), "верхний этаж")
 
   // 7. Кладка и защита входа.
-  both(P(100, 8, 4), P(100, 9, 4), "к кладке")
+  both(P(100, 8, 4), P(100, 8, 4), "к кладке")
   press("a", INTERACT)
   press("b", INTERACT)
   assert.ok(snapshot().carryables.find((c) => c.id === "brood")?.helperId)
@@ -208,12 +208,24 @@ export function playPond(game: Pair) {
   press("b", ABILITY)
   run({}, {}, () => player("a").pullFor === 0, "язык тянет")
   assert.ok(player("a").y >= 6.9, `a на уступе, а не ${player("a").y}`)
-  run(
-    { steer: P(42, 11, 3), buttons: 0 },
-    { steer: P(43, 12, 3) },
-    () => at("a", P(42, 11, 3), 0.6) && at("b", P(43, 12, 3), 0.6),
-    "к кокону",
-  )
+  const { both, goA, open } = helpers(game)
+  run({ steer: P(43, 11, 3) }, { steer: P(43, 12, 3) },
+    () => at("a", P(43, 11, 3), 0.6) && at("b", P(43, 12, 3), 0.6), "к шлюзу")
+  goA(P(47, 8, 3), "рычаг шлюза")
+  press("a", INTERACT)
+  both(P(48, 11, 3), P(48, 15, 3), "на берегу")
+  swim(P(60, 11, 3), P(60, 15, 3), "вторая заводь")
+  run({}, {}, () => open("g-lock"), "открытие шлюза")
+  assert.ok(open("g-lock"))
+  both(P(66, 10, 3), P(66, 13, 3), "за шлюз")
+  both(P(67, 16, 3), P(67, 17, 3), "за остров")
+  both(P(73, 16, 3), P(73, 17, 3), "обход сторожа")
+  press("a", INTERACT)
+  assert.ok(snapshot().objects.latched.includes("l-raft"))
+  swim(P(81, 16, 3), P(81, 17, 3), "через заводь")
+  run({ steer: P(81, 9, 3) }, { steer: P(81, 14, 3) }, () => at("a", P(81, 9, 3)) && at("b", P(81, 14, 3)), "к плитам истока")
+  run({}, {}, () => open("g-source"), "обе плиты")
+  both(P(90, 11, 3), P(91, 12, 3), "к кокону")
   run({ buttons: INTERACT }, { buttons: INTERACT }, () => snapshot().phase === "morph", "кокон лягушек", 300)
   run({}, {}, () => snapshot().phase === "complete", "финал готовых глав", 400)
 }
