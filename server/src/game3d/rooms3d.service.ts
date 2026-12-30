@@ -142,6 +142,12 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     if (room && seat && EMOTES.includes(emote as Emote)) room.match.emote(seat.playerId, emote as Emote)
   }
 
+  public respawn(code: string, socketId: string): void {
+    const room = this.rooms.get(code)
+    const seat = room?.seats.find((s) => s.socketId === socketId)
+    if (room && seat) room.match.requestRespawn(seat.playerId)
+  }
+
   private create(): Room3D {
     let code: string
     do code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("")

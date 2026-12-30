@@ -100,3 +100,22 @@ test("удерживая «действие», персонаж замирает
   assert.ok(game.player("a").bracing)
   assert.equal(game.player("a").x, x)
 })
+
+test("камень не загнать за плиту, а уроненное в воду возвращается", () => {
+  const match = new Match("anthill", 1)
+  const save = match.serialize()
+  // Лист лежит прямо в ручье — как после падения с ним.
+  const sunk = save.carryables.map((c) => (c.id === "leaf-1" ? { ...c, x: 24.5, y: 0, z: 10.5 } : c))
+  const restored = Match.restore({ ...save, carryables: sunk })
+  restored.tick(new Map())
+  const leaf = restored.takeSnapshot().carryables.find((c) => c.id === "leaf-1")!
+  assert.deepEqual([leaf.x, leaf.z], [12.5, 19.5])
+  const pebble = LEVELS.find((l) => l.id === "anthill")!.blocks[0]
+  assert.equal(pebble.limit?.[1], 74)
+})
+
+test("с восточной стороны уступа всегда есть дорога назад", () => {
+  const climbable = new Set<number>([Material.Soil])
+  assert.ok(climbable.has(createLevelWorld(LEVELS[0], 1).get(72, 2, 15)))
+  assert.ok(climbable.has(createLevelWorld(LEVELS[1], 1).get(66, 2, 13)))
+})

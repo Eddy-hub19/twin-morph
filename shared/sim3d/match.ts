@@ -364,7 +364,8 @@ export class Match {
           const next = { x: block.x, y: block.y, z: block.z }
           // Округление гасит накопление дроби: валун точно ложится в клетки.
           next[axis] = Math.round((next[axis] + direction * BLOCK_SPEED * SIM_DT) * 1000) / 1000
-          if (this.blockFits(block, next.x, next.y, next.z)) block[axis] = next[axis]
+          const [min, max] = def.limit ?? [-Infinity, Infinity]
+          if (next[axis] >= min && next[axis] <= max && this.blockFits(block, next.x, next.y, next.z)) block[axis] = next[axis]
         }
       }
       block.vx = (block.x - before.x) / SIM_DT
@@ -541,6 +542,9 @@ export class Match {
       }
       // Тяжёлое в одиночку не поднять: лежит, пока не подойдёт второй.
       if (carrier && heavy && !near(carrier.body, item, HEAVY_REACH)) this.release(item)
+      // Уроненное в провал или воду тоже возвращается.
+      const lost = !item.socketId && this.level.hazards.some((h) => item.x > h.min.x && item.x < h.max.x && item.z > h.min.z && item.z < h.max.z && item.y < 1.1)
+      if (lost) this.sendHome(item)
       if (!item.socketId) {
         const shape = { halfWidth: 0.2, height: 0.4 }
         if (!overlapsSolid(this.world, item.x, item.y - 0.15, item.z, shape)) moveAxis(this.world, item, "y", -0.15, shape)
@@ -610,7 +614,20 @@ export class Match {
     return { ...checkpoint.position, z: checkpoint.position.z + slot }
   }
 
+  /** Страховка от тупика: игрок сам просит вернуть его к контрольной точке. */
+  public requestRespawn(id: string): void {
+    const player = this.players.get(id)
+    if (player && player.connected && this.phase === "playing") this.respawn(player)
+  }
+
+  private sendHome(item: CarryableSnapshot): void {
+    this.release(item)
+    Object.assign(item, this.level.carryables.find((c) => c.id === item.id)!.position)
+  }
+
   private respawn(player: MatchPlayer): void {
+    // Упавший с ношей не должен унести её в пропасть: предмет возвращается на место.
+    for (const item of this.carryables) if (item.carrierId === player.id && !item.helperId) this.sendHome(item)
     this.drop(player.id)
     Object.assign(player.body, this.spawnPoint(player.slot), { vy: 0, pullFor: 0 })
     this.revive(player)

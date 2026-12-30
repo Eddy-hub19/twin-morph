@@ -32,6 +32,8 @@ function generate(world: VoxelWorld): void {
 
   air(53, 9, 66, 18, 1, 7)
   world.fill(58, 1, 9, 66, 3, 18, Slick)
+  // Восточный край шершавый: ушедший вперёд может вернуться за напарником.
+  world.fill(66, 1, 9, 66, 3, 18, Soil)
 
   air(67, 6, 82, 21, 1, 7)
   world.fill(78, 1, 6, 78, 7, 21, Material.Rock)
@@ -76,7 +78,7 @@ export const anthill: LevelDefinition = {
     { id: "g-nest-open", cells: box(78, 1, 13, 78, 3, 14), requires: ["l-nest"], latch: true },
   ],
   levers: [{ id: "l-nest", position: at(81, 1, 11) }],
-  blocks: [{ id: "pebble", position: { x: 71, y: 1, z: 7 }, size: { x: 1, y: 1, z: 2 }, pushers: 2, axis: "x" }],
+  blocks: [{ id: "pebble", position: { x: 71, y: 1, z: 7 }, size: { x: 1, y: 1, z: 2 }, pushers: 2, axis: "x", limit: [68, 74] }],
   hazards: [
     { id: "stream", min: { x: 23, y: -1, z: 8 }, max: { x: 27, y: 0.6, z: 20 } },
     { id: "gully", min: { x: 45, y: -1, z: 8 }, max: { x: 49, y: 0.6, z: 20 } },

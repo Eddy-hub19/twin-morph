@@ -31,6 +31,8 @@ export interface ClientToServer3D {
   join: (payload: Join3DPayload, ack: (response: Join3DAck) => void) => void
   input: (frames: InputFrame[]) => void
   emote: (emote: Emote) => void
+  /** Вернуться к контрольной точке (застрял). */
+  respawn: () => void
   resync: (ack: (response: Join3DAck) => void) => void
 }
 

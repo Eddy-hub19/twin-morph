@@ -4,7 +4,7 @@
  */
 import type { LevelDefinition } from "../level"
 import { Material, type VoxelWorld } from "../voxel"
-import { at, box, EMPTY, rooms } from "./kit"
+import { at, EMPTY, rooms } from "./kit"
 
 const SIZE = { x: 48, y: 12, z: 24 }
 
@@ -18,6 +18,8 @@ function generate(world: VoxelWorld): void {
   world.fill(12, 1, 6, 21, 2, 17, Water)
   // Высокий гладкий уступ: сам не допрыгнешь, напарник вытянет языком.
   world.fill(28, 3, 6, 36, 6, 17, Slick)
+  // Ступень с восточной стороны — дорога назад за напарником.
+  world.fill(37, 3, 6, 38, 4, 17, Soil)
 }
 
 export const pond: LevelDefinition = {
@@ -34,7 +36,7 @@ export const pond: LevelDefinition = {
     { id: "f-ledge", position: at(24, 3, 11), radius: 3, goal: "Взобраться на уступ: прыжок и язык напарника" },
     { id: "f-cocoon", position: at(39, 3, 11), radius: 4, goal: "Заберитесь в кокон вдвоём" },
   ],
-  blocks: [{ id: "log-step", position: { x: 26, y: 3, z: 11 }, size: { x: 1, y: 1, z: 2 }, pushers: 1, axis: "x" }],
+  blocks: [{ id: "log-step", position: { x: 26, y: 3, z: 11 }, size: { x: 1, y: 1, z: 2 }, pushers: 1, axis: "x", limit: [24, 27] }],
   crystals: [
     { id: "f-c1", position: at(17, 1, 15), secret: true },
     { id: "f-c2", position: at(32, 7, 7), secret: false },

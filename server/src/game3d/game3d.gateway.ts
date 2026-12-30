@@ -63,6 +63,11 @@ export class Game3DGateway implements OnGatewayInit, OnGatewayDisconnect {
     if (client.data.roomCode) this.rooms.emote(client.data.roomCode, client.id, emote)
   }
 
+  @SubscribeMessage("respawn")
+  public respawn(@ConnectedSocket() client: Socket3D): void {
+    if (client.data.roomCode) this.rooms.respawn(client.data.roomCode, client.id)
+  }
+
   public handleDisconnect(client: Socket3D): void {
     this.leave(client)
   }

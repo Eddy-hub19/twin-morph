@@ -40,7 +40,8 @@ export interface LevelDefinition {
     offset?: number
   }[]
   /** Валуны: едут вдоль axis, когда толкают не меньше pushers игроков. */
-  blocks: { id: string; position: Vec3; size: Vec3; pushers: number; axis: "x" | "z" }[]
+  /** limit — дальше этой координаты по axis не толкается (не загнать в тупик). */
+  blocks: { id: string; position: Vec3; size: Vec3; pushers: number; axis: "x" | "z"; limit?: [number, number] }[]
   /** Смертельные объёмы: возврат к контрольной точке. */
   hazards: { id: string; min: Vec3; max: Vec3 }[]
   crumbles: { id: string; cells: Vec3[]; delay: number; restore: number }[]
