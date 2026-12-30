@@ -201,6 +201,7 @@ export class GameClient {
   }
 
   private join(): void {
+    this.resyncing = false
     this.socket?.emit(
       "join",
       { protocol: PROTOCOL_VERSION, sessionId: this.sessionId(), roomCode: this.roomCode ?? undefined },
@@ -209,6 +210,7 @@ export class GameClient {
   }
 
   private load(ack: Join3DAck): void {
+    const resync = this.resyncing
     this.resyncing = false
     if (!ack.ok) {
       this.setHud({ status: "error", error: ack.error })
@@ -216,8 +218,11 @@ export class GameClient {
     }
     this.playerId = ack.playerId
     this.roomCode = ack.roomCode
-    this.seq = 0
-    this.pending = []
+    // resync keeps the socket and the server's last accepted sequence.
+    if (!resync) {
+      this.seq = 0
+      this.pending = []
+    }
     this.buildLevel(ack.levelId, ack.seed, ack.cells)
     this.onRoomCode(ack.roomCode)
     this.setHud({ status: "ready", error: null, roomCode: ack.roomCode })
@@ -276,7 +281,8 @@ export class GameClient {
       this.world.apply(snapshot.cells)
       this.worldVersion += 1
     }
-    if (snapshot.worldHash !== this.world.hash && !this.resyncing) {
+    if (snapshot.worldHash !== this.world.hash) {
+      if (this.resyncing) return
       this.resyncing = true
       this.socket?.emit("resync", (ack) => this.load(ack))
       return
@@ -388,10 +394,17 @@ export class GameClient {
       return { ...shown, connected: p.connected, isLocal: false, speed }
     })
 
-    const me = players.find((p) => p.isLocal)
-    const carryables = lerpById(older.carryables, newer.carryables, t).map((item) =>
-      me && item.carrierId === me.id ? { ...item, x: me.x, y: me.y + 0.65, z: me.z } : item,
-    )
+    const carryables = lerpById(older.carryables, newer.carryables, t).map((item) => {
+      const carrier = players.find((p) => p.id === item.carrierId)
+      const helper = players.find((p) => p.id === item.helperId)
+      if (!carrier || !helper) return item
+      return {
+        ...item,
+        x: (carrier.x + helper.x) / 2,
+        y: (carrier.y + helper.y) / 2 + 0.65,
+        z: (carrier.z + helper.z) / 2,
+      }
+    })
     // Платформы показываем там же, где их видит prediction (чуть впереди снапшота).
     const solids = advance(latest.solids, Math.min(6, this.pending.length))
     return { players, enemies: lerpById(older.enemies, newer.enemies, t), carryables, solids, objects: latest.objects, phase: latest.phase }

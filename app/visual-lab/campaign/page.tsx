@@ -1,6 +1,6 @@
 "use client";
 import { Canvas } from "@react-three/fiber";
-import { useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { VisualScene } from "@/visual/VisualScene";
 import { LEVELS } from "@/shared/sim3d/levels";
 import { createLevelWorld } from "@/shared/sim3d/world";
@@ -95,6 +95,14 @@ export default function Campaign() {
       },
     };
   }, []);
+  useEffect(() => {
+    const rotate = (event: KeyboardEvent) => {
+      if (event.code === "KeyQ") camera.setYaw(camera.getYaw() + Math.PI / 4);
+      if (event.code === "KeyR") camera.setYaw(camera.getYaw() - Math.PI / 4);
+    };
+    window.addEventListener("keydown", rotate);
+    return () => window.removeEventListener("keydown", rotate);
+  }, [camera]);
   return (
     <main style={{ position: "fixed", inset: 0 }}>
       <Canvas camera={{ fov: 50 }} dpr={[1, 1.5]}>

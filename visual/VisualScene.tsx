@@ -182,14 +182,15 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         first = false;
       }
       const desired = projected.copy(me);
+      const aspect = cam instanceof T.PerspectiveCamera ? cam.aspect : 1;
       if (other && Math.hypot(other.x - me.x, other.z - me.z) < 5)
-        desired.lerp(other, 0.28 + 0.22 * glow);
+        desired.lerp(other, 0.28 * Math.min(1, aspect) * (1 - glow) + 0.5 * glow);
       else if (other && glow > 0) desired.lerp(other, 0.5 * glow);
       desired.y += 0.26 + glow * 0.44;
       target.lerp(desired, 1 - Math.exp(-dt * 9));
       yaw = smooth(yaw, camera.getYaw(), dt, 9);
       const bearing = yaw + progress * Math.PI * 1.2;
-      const distance = (outdoor ? 6.4 : 5.35) - 1.7 * glow;
+      const distance = (outdoor ? 6.4 : 5.35) * (1 + Math.max(0, 0.85 - aspect) * 0.65) - 1.7 * glow;
       cam.position.set(
         target.x - Math.sin(bearing) * distance * 0.65,
         target.y + distance * ((outdoor ? 0.77 : 0.78) - glow * 0.29),
@@ -204,6 +205,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       motes.position.y += 0.16 * Math.sin(time * 0.6);
       ground(
         Math.min(view.world.size.y - 1, Math.max(0, Math.floor(me.y + 0.01))),
+        me.x, me.z,
       );
       updateObjects(frame, time, dt);
       scenery.update(frame, time, dt);
@@ -318,12 +320,6 @@ export function VisualScene(props: VisualSceneProps) {
     Object.assign(gl.shadowMap, { enabled: true, type: T.PCFShadowMap });
     const runtime = createScene(root, { view, camera });
     state.current = runtime;
-    const rotate = (event: KeyboardEvent) => {
-      if (event.code === "KeyQ" || event.code === "KeyR")
-        camera.setYaw(
-          camera.getYaw() + ((event.code === "KeyQ" ? 1 : -1) * Math.PI) / 4,
-        );
-    };
     let start: number | undefined;
     const touch = (event: TouchEvent) => {
       start = event.touches[0]?.clientX;
@@ -334,11 +330,9 @@ export function VisualScene(props: VisualSceneProps) {
       camera.setYaw(camera.getYaw() + (x - start) * 0.009);
       start = x;
     };
-    window.addEventListener("keydown", rotate);
     gl.domElement.addEventListener("touchstart", touch);
     gl.domElement.addEventListener("touchmove", move);
     return () => {
-      window.removeEventListener("keydown", rotate);
       gl.domElement.removeEventListener("touchstart", touch);
       gl.domElement.removeEventListener("touchmove", move);
       runtime.unsubscribe();

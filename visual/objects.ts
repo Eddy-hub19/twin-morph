@@ -133,6 +133,7 @@ export function objects(root: T.Group, view: GameView) {
       g.visible = !!state;
       if (state) {
         g.position.copy(state);
+        if (item.heavy && !state.helperId) g.position.y += 0.12;
         if (state.carrierId) {
           const carrier = frame.players.find((p) => p.id === state.carrierId);
           const helper = frame.players.find((p) => p.id === state.helperId);

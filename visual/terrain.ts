@@ -82,6 +82,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
   const chunks: {
     x: number;
     z: number;
+    parent: T.Group;
     ground: T.Mesh;
     instances: T.InstancedMesh[];
     cache: Uint8Array;
@@ -132,6 +133,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
       chunks.push({
         x,
         z,
+        parent,
         ground,
         instances,
         cache: new Uint8Array(10 * 10 * size.y),
@@ -140,11 +142,21 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
     }
   let version = -1,
     lastCut = -1;
-  return (cut: number) => {
-    if (version === world.version && cut === lastCut) return;
+  let lastX = -1, lastZ = -1;
+  return (cut: number, focusX = 0, focusZ = 0) => {
+    const cx = Math.floor(focusX / chunkSize), cz = Math.floor(focusZ / chunkSize);
+    if (version === world.version && cut === lastCut && lastX === cx && lastZ === cz) return;
+    lastX = cx; lastZ = cz;
     version = world.version;
     lastCut = cut;
     for (const c of chunks) {
+      // Keep nearby chunks warm and avoid rebuilding the entire map on every jump.
+      const near = Math.abs(c.x / chunkSize - cx) <= 2 && Math.abs(c.z / chunkSize - cz) <= 2;
+      c.parent.visible = near;
+      if (!near) {
+        c.cut = -1;
+        continue;
+      }
       let dirty = c.cut !== cut;
       let index = 0;
       for (let y = 0; y <= cut; y++)

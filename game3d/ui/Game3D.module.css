@@ -15,7 +15,10 @@
 .stick span { width: 54px; height: 54px; border-radius: 50%; background: rgba(160, 140, 220, 0.85); pointer-events: none; }
 @media (pointer: coarse) {
   .keys { display: none; }
-  .hint { bottom: auto; top: 96px; font-size: 13px; }
+  .top { gap: 6px; }
+  .top .panel { padding: 6px 8px; font-size: 12px; }
+  .top .panel:last-child { flex: 0 0 130px; }
+  .hint { bottom: 165px; font-size: 13px; }
   .touch { display: flex; position: absolute; bottom: 18px; left: 18px; right: 16px; justify-content: space-between; align-items: flex-end; }
   .actions { display: grid; grid-template-columns: repeat(2, 76px); grid-auto-rows: 56px; gap: 8px; }
   .touch button { border: 1px solid #6a5a99; border-radius: 12px; background: rgba(40, 30, 60, 0.75); color: #fff; font-size: 14px; user-select: none; }

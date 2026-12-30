@@ -82,8 +82,12 @@ test("вход, синхронизация мира, prediction, реконне�
   const start = b.ack.snapshot.players.find((p) => p.id === (b.ack.ok ? b.ack.playerId : ""))!
 
   // A роет на восток, пока не прогрызёт перемычку стартовой пещеры.
+  const playerId = a.ack.playerId
   const frames = await drive(a.socket, 1, 150, { mx: 1, buttons: 1 })
-  await sleep(400)
+  // Wait for the input acknowledgement, not a fixed number of scheduler ticks.
+  for (let i = 0; i < 100 && !b.latest()?.players.some((p) => p.id === playerId && p.ackSeq === frames.length); i++) {
+    await sleep(50)
+  }
   for (const snapshot of b.snapshots) world.apply(snapshot.cells)
   assert.notEqual(world.hash, hashBefore, "B увидел прорытое")
   assert.equal(world.hash, b.latest().worldHash, "миры совпадают")
