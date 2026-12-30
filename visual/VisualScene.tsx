@@ -10,7 +10,7 @@ import { objects } from "./objects";
 import { twin } from "./twin";
 import { landscape } from "./landscape";
 
-function motion(p: RenderPlayer): Motion {
+function motion(p: RenderPlayer, dx: number, dz: number, pinching: boolean): Motion {
   if (!p.connected) return "sleep";
   if (p.downed) return "damage";
   if (p.climbing) return "climb";
@@ -21,15 +21,25 @@ function motion(p: RenderPlayer): Motion {
   if (p.form === "frog" && !p.grounded && p.vy > 0) return "jump";
   if (p.digging) return "dig";
   if (!p.grounded && p.vy < -0.5) return "fall";
+  if (p.form === "crab") {
+    if (pinching) return "pinch";
+    if (!p.grounded && p.vy > 0) return "jump";
+    if (p.speed <= 0.1) return "idle";
+    const forward = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw);
+    const lateral = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
+    return Math.abs(forward) > Math.abs(lateral) ? "movement" : "scuttle";
+  }
   return p.speed > 3.8 ? "sprint" : p.speed > 0.1 ? "movement" : "idle";
 }
 function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const form = view.level.form;
   const outdoor = form !== "worm";
-  const ground = terrain(root, view.world, outdoor);
+  const ground = terrain(root, view.world, outdoor, form === "crab");
   const scenery = landscape(root, view);
+  const previousPositions = [new T.Vector3(), new T.Vector3()];
   const landing = [0, 0];
   const airborne = [false, false];
+  const pinches = [0, 0];
   const tongues = [0, 0];
   const aims = [new T.Vector3(), new T.Vector3()];
   const pullTarget: (string | null)[] = [null, null];
@@ -37,7 +47,9 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const actors = [0, 1].map((i) =>
     twin(
       i,
-      form === "fish" || form === "frog" || form === "ant" ? form : "worm",
+      form === "crab" || form === "fish" || form === "frog" || form === "ant"
+        ? form
+        : "worm",
       16,
     ),
   );
@@ -126,6 +138,24 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       for (const event of events) {
         if (event.type === "metamorphosis") continue;
         const fx = effects[idx++ % effects.length];
+        if (
+          form === "crab" &&
+          (event.type === "stunned" || event.type === "lever")
+        ) {
+          const point =
+            event.type === "stunned"
+              ? frame.enemies.find((e) => e.id === event.enemyId)
+              : view.level.levers.find((l) => l.id === event.leverId)?.position;
+          if (point) {
+            const nearest = frame.players.reduce((a, b) =>
+              projected.copy(a).distanceToSquared(point) <
+              projected.copy(b).distanceToSquared(point)
+                ? a
+                : b,
+            );
+            pinches[nearest.slot] = 0.31;
+          }
+        }
         if ("cell" in event) {
           const { x, z } = view.world.size;
           const n = event.cell;
@@ -182,7 +212,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       const progress =
         frame.phase === "morph"
           ? frame.objects.morphProgress
-          : frame.phase === "complete" && form !== "fish"
+          : frame.phase === "complete" && form !== "crab"
             ? 1
             : 0;
       const glow = Math.sin(progress * Math.PI);
@@ -231,6 +261,8 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         Math.min(view.world.size.y - 1, Math.max(0, Math.floor(me.y + 0.01))),
         me.x,
         me.z,
+        cam.position,
+        frame.players,
       );
       updateObjects(frame, time, dt);
       scenery.update(frame, time);
@@ -242,18 +274,23 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         if (p.grounded && airborne[slot]) landing[slot] = 0.18;
         airborne[slot] = !p.grounded && !p.swimming;
         landing[slot] = Math.max(0, landing[slot] - dt);
+        pinches[slot] = Math.max(0, pinches[slot] - dt);
         tongues[slot] = Math.max(0, tongues[slot] - dt);
         const pulled = frame.players.find(
           (player) => player.id === pullTarget[slot],
         );
         if (pulled && tongues[slot] > 0)
           aims[slot].set(pulled.x, pulled.y + 0.26, pulled.z);
+        const previous = previousPositions[slot];
+        const dx = p.x - previous.x;
+        const dz = p.z - previous.z;
+        previous.copy(p);
         const state =
           tongues[slot] > 0
             ? "tongue"
             : landing[slot] > 0 && form === "frog"
               ? "land"
-              : motion(p);
+              : motion(p, dx, dz, pinches[slot] > 0);
         actor.update(
           {
             ...p,

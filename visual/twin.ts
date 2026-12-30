@@ -1,6 +1,7 @@
 import * as T from "three";
 import { ant } from "./ant";
 import { wormRig } from "./worm";
+import { crab } from "./crab";
 import { fish } from "./fish";
 import { frog } from "./frog";
 import {
@@ -20,11 +21,12 @@ export const duration = 8;
 export function twin(slot: number, form: Species, detail: number) {
   const root = new T.Group();
   const pivot = group(root);
-  const models = { worm: wormRig, ant, frog, fish };
+  const models = { worm: wormRig, ant, frog, fish, crab };
   const palettes = {
     worm: colors,
     ant: colors,
     frog: [0x72c856, 0x35baa2],
+    crab: [0xf45c46, 0x40b5d5],
     fish: [0xfa7147, 0x43c9e4],
   };
   const model = models[form](palettes[form][slot], detail);
@@ -32,7 +34,8 @@ export function twin(slot: number, form: Species, detail: number) {
     worm: "ant",
     ant: "frog",
     frog: "fish",
-    fish: null,
+    fish: "crab",
+    crab: null,
   } as const;
   const nextForm = future[form];
   const next = nextForm
@@ -81,17 +84,21 @@ export function twin(slot: number, form: Species, detail: number) {
   );
   brace.rotation.x = Math.PI / 2;
   const seed = group(root, 0, 0.65, 0);
-  ball(
-    seed,
-    new T.SphereGeometry(1, 12, 8),
-    paint(0xffb534),
-    0,
-    0.11,
-    0,
-    0.097,
-    0.15,
-    0.097,
-  );
+  if (form === "crab") {
+    const stone = mesh(seed, new T.DodecahedronGeometry(0.21), paint(0x796a79));
+    stone.position.y = 0.16;
+  } else
+    ball(
+      seed,
+      new T.SphereGeometry(1, 12, 8),
+      paint(0xffb534),
+      0,
+      0.11,
+      0,
+      0.097,
+      0.15,
+      0.097,
+    );
   const materials = new Set<T.Material>();
   pivot.traverse((m) => {
     if (m instanceof T.Mesh) materials.add(m.material);

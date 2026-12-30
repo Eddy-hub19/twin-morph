@@ -232,7 +232,9 @@ export function pond(scene: T.Object3D, quality: number, campaign = false) {
       });
     },
     dispose() {
+      scene.remove(water);
       water.dispose();
+      water.geometry.dispose();
       normals.dispose();
     },
   };

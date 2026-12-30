@@ -1,6 +1,8 @@
 import * as T from "three";
+import { own } from "./kit";
 import type { GameView, RenderFrame } from "@/game3d/contracts/visual";
 import type { Vec3 } from "@/shared/sim3d/types";
+import { marineEnemy } from "./marine";
 import { ball, group, halo, line, mesh, paint, shine, smooth } from "./kit";
 
 export function objects(root: T.Group, view: GameView) {
@@ -13,6 +15,7 @@ export function objects(root: T.Group, view: GameView) {
   const teal = paint(0x4af5ee);
   teal.emissive.set(0x169499);
   const violet = paint(0xce75ff);
+  own(root, map, geo, gold, wood, milk, teal, violet);
   const ring = new T.TorusGeometry(1, 0.07, 7, 28);
   const list: ((frame: RenderFrame, t: number, dt: number) => void)[] = [];
   const place = (p: Vec3) => group(root, p.x, p.y, p.z);
@@ -278,6 +281,10 @@ export function objects(root: T.Group, view: GameView) {
   });
   for (const e of level.enemies) {
     const g = place(e.from);
+    if (e.kind === "jelly" || e.kind === "gull") {
+      list.push(marineEnemy(g, e.id, e.kind));
+      continue;
+    }
     const shell = paint(0x583883, 0.28);
     const eyes = paint(0xff6637);
     ball(g, geo, shell, 0, 0.34, -0.06, 0.33, 0.25, 0.36);

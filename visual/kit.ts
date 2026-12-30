@@ -1,9 +1,11 @@
 import * as T from "three";
-export type Species = "worm" | "ant" | "frog" | "fish";
+export type Species = "worm" | "ant" | "frog" | "fish" | "crab";
 export type Motion =
   | "idle"
   | "movement"
   | "sprint"
+  | "scuttle"
+  | "pinch"
   | "dig"
   | "dash"
   | "interaction"
@@ -109,12 +111,21 @@ export function eyes(
     for (const eye of eyes) eye.scale.y = 1 - 0.94 * Math.max(blink, closed);
   };
 }
+// Optional props and swappable materials can be absent from the mesh tree.
+const owned = new WeakMap<T.Object3D, Set<{ dispose(): void }>>();
+export function own(owner: T.Object3D, ...resources: { dispose(): void }[]) {
+  const pool = owned.get(owner) ?? new Set<{ dispose(): void }>();
+  for (const resource of resources) pool.add(resource);
+  owned.set(owner, pool);
+}
 export function dispose(root: T.Object3D) {
   const resources = new Set<{ dispose(): void }>();
   root.traverse((o) => {
+    owned.get(o)?.forEach((resource) => resources.add(resource));
+    owned.delete(o);
     if (o instanceof T.InstancedMesh) resources.add(o);
     if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Sprite) {
-      resources.add(o.geometry);
+      if (!(o instanceof T.Sprite)) resources.add(o.geometry);
       for (const mat of [o.material].flat()) {
         resources.add(mat);
         for (const val of Object.values(mat))

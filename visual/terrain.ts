@@ -1,5 +1,5 @@
 import * as T from "three";
-import { Material } from "@/shared/sim3d/voxel";
+import { isSolid, Material } from "@/shared/sim3d/voxel";
 import type { WorldView } from "@/game3d/contracts/visual";
 import { mesh, paint, group } from "./kit";
 
@@ -73,7 +73,12 @@ function grain() {
   tex.needsUpdate = true;
   return tex;
 }
-export function terrain(root: T.Group, world: WorldView, outdoor = false) {
+export function terrain(
+  root: T.Group,
+  world: WorldView,
+  outdoor = false,
+  beach = false,
+) {
   const { size } = world;
   const surface = paint(0xffffff, 0.66);
   surface.vertexColors = true;
@@ -88,6 +93,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
     instances: T.InstancedMesh[];
     cache: Uint8Array;
     cut: number;
+    hidden: Set<number>;
   }[] = [];
   const liquid = new T.MeshPhongMaterial({
     color: 0x259aaf,
@@ -150,22 +156,88 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
         instances,
         cache: new Uint8Array(10 * 10 * size.y),
         cut: -1,
+        hidden: new Set(),
       });
     }
   let version = -1,
     lastCut = -1;
   let lastX = -1,
     lastZ = -1;
-  return (cut: number, focusX = 0, focusZ = 0) => {
+  const indexOf = (x: number, y: number, z: number) =>
+    (y * size.z + z) * size.x + x;
+  const box = new T.Box3();
+  const ray = new T.Ray();
+  const hit = new T.Vector3();
+  let previous = new Set<number>();
+  const hidden = new Set<number>();
+  return (
+    cut: number,
+    focusX: number,
+    focusZ: number,
+    camera: T.Vector3,
+    players: readonly T.Vector3Like[],
+  ) => {
+    hidden.clear();
+    // Sweep a padded sightline to each body. The padding covers the shell, feet and noisy voxel edges.
+    for (const player of players) {
+      ray.origin.copy(camera);
+      ray.direction.copy(player).sub(camera);
+      ray.direction.y += 0.26;
+      const distance = ray.direction.length();
+      ray.direction.normalize();
+      for (let t = 0; t <= distance; t += 0.5) {
+        ray.at(t, hit);
+        const ix = Math.floor(hit.x),
+          iy = Math.floor(hit.y),
+          iz = Math.floor(hit.z);
+        for (let y = Math.max(0, iy - 1); y <= Math.min(cut, iy + 1); y++)
+          for (
+            let z = Math.max(0, iz - 1);
+            z <= Math.min(size.z - 1, iz + 1);
+            z++
+          )
+            for (
+              let x = Math.max(0, ix - 1);
+              x <= Math.min(size.x - 1, ix + 1);
+              x++
+            ) {
+              if (y + 1 <= player.y + 0.01) continue;
+              if (!isSolid(world.get(x, y, z))) continue;
+              const key = indexOf(x, y, z);
+              if (hidden.has(key)) continue;
+              box.min.set(x - 0.46, y - 0.46, z - 0.46);
+              box.max.set(x + 1.46, y + 1.46, z + 1.46);
+              if (
+                ray.intersectBox(box, hit) &&
+                hit.distanceTo(camera) < distance
+              )
+                hidden.add(key);
+            }
+      }
+    }
+    const same =
+      hidden.size === previous.size &&
+      [...hidden].every((key) => previous.has(key));
+    if (!same) previous = new Set(hidden);
+    const cell = (x: number, y: number, z: number) =>
+      x >= 0 &&
+      z >= 0 &&
+      x < size.x &&
+      z < size.z &&
+      hidden.has(indexOf(x, y, z))
+        ? Material.Air
+        : world.get(x, y, z);
     const cx = Math.floor(focusX / chunkSize),
       cz = Math.floor(focusZ / chunkSize);
     if (
+      same &&
       version === world.version &&
       cut === lastCut &&
       lastX === cx &&
       lastZ === cz
     )
       return;
+    const changed = version !== world.version;
     lastX = cx;
     lastZ = cz;
     version = world.version;
@@ -181,11 +253,25 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
         continue;
       }
       let dirty = c.cut !== cut;
+      if (!dirty && !changed) {
+        const affects = (key: number) => {
+          const x = key % size.x,
+            z = Math.floor(key / size.x) % size.z;
+          return x >= c.x - 1 && x <= c.x + 8 && z >= c.z - 1 && z <= c.z + 8;
+        };
+        if (
+          ![...hidden, ...c.hidden].some(
+            (key) => affects(key) && hidden.has(key) !== c.hidden.has(key),
+          )
+        )
+          continue;
+      }
+      c.hidden = previous;
       let index = 0;
       for (let y = 0; y <= cut; y++)
         for (let z = c.z - 1; z <= c.z + 8; z++)
           for (let x = c.x - 1; x <= c.x + 8; x++) {
-            const value = world.get(x, y, z);
+            const value = cell(x, y, z);
             if (c.cache[index] !== value) {
               dirty = true;
               c.cache[index] = value;
@@ -222,7 +308,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
       for (let y = 0; y <= cut; y++)
         for (let z = c.z; z < Math.min(size.z, c.z + 8); z++)
           for (let x = c.x; x < Math.min(size.x, c.x + 8); x++) {
-            const id = world.get(x, y, z);
+            const id = cell(x, y, z);
             if (!id) continue;
             if (id === Material.Water) {
               for (let f = 0; f < 6; f++) {
@@ -245,7 +331,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
             for (let f = 0; f < 6; f++) {
               const [dx, dy, dz] = offsets[f];
               const top = f === 3 && y === cut;
-              const neighbor = world.get(x + dx, y + dy, z + dz);
+              const neighbor = cell(x + dx, y + dy, z + dz);
               if (
                 !top &&
                 neighbor !== Material.Air &&
@@ -255,18 +341,24 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
               const n = positions.length / 3;
               faces.push(n, n + 1, n + 2, n, n + 2, n + 3);
               const base =
-                neighbor === Material.Water &&
-                (id === Material.Rock || id === Material.Soil)
-                  ? 0x53767f
-                  : outdoor && id === Material.Soil && f === 3
-                    ? 0x7c9c4c
-                    : top
-                      ? palette[id]
-                      : id === Material.Rock && f === 3
-                        ? outdoor
-                          ? 0x87ad50
-                          : 0x956046
-                        : palette[id];
+                beach && id === Material.Soil
+                  ? 0xeac589
+                  : beach && id === Material.Rock
+                    ? 0x737d8b
+                    : beach && id === Material.Clay
+                      ? 0xf3a98b
+                      : neighbor === Material.Water &&
+                          (id === Material.Rock || id === Material.Soil)
+                        ? 0x53767f
+                        : outdoor && id === Material.Soil && f === 3
+                          ? 0x7c9c4c
+                          : top
+                            ? palette[id]
+                            : id === Material.Rock && f === 3
+                              ? outdoor
+                                ? 0x87ad50
+                                : 0x956046
+                              : palette[id];
               color
                 .set(base)
                 .multiplyScalar((top ? 0.48 : 1.06) + noise * 0.12);
@@ -286,7 +378,7 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
                     : 1;
                 colors.push(color.r * shade, color.g * shade, color.b * shade);
               }
-              if (f !== 3) continue;
+              if (f !== 3 || beach) continue;
               if (top) {
                 if (id === Material.Soil && noise > 0.73)
                   add(4, x + 0.5, y + 1, z + 0.5, 1.1, 1, 1);

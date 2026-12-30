@@ -13,6 +13,7 @@ const stages = {
   store: "Муравейник · кладовая",
   pond: "Пруд",
   reef: "Глубина",
+  beach: "Берег",
 };
 const actions: Record<Stage, Motion[]> = {
   cave: [
@@ -48,11 +49,25 @@ const actions: Record<Stage, Motion[]> = {
   nursery: ["idle", "movement", "carry", "interaction", "morph"],
   store: ["idle", "movement", "carry", "interaction", "morph"],
   pond: ["idle", "jump", "swim", "tongue", "morph"],
-  reef: ["idle", "swim", "dash", "brace", "damage"],
+  reef: ["idle", "swim", "dash", "brace", "damage", "morph"],
+  beach: [
+    "idle",
+    "scuttle",
+    "movement",
+    "pinch",
+    "dig",
+    "carry",
+    "brace",
+    "fall",
+    "damage",
+    "sleep",
+  ],
 };
 const labels: Partial<Record<Motion, string>> = {
   idle: "Покой",
   movement: "Движение",
+  scuttle: "Боком",
+  pinch: "Щипок",
   dig: "Рытьё",
   climb: "Лазание",
   carry: "Переноска",
@@ -107,14 +122,22 @@ export default function Lab() {
       const speed =
         motion === "sprint" || motion === "dash"
           ? 5
-          : ["movement", "carry", "swim", "dig"].includes(motion)
+          : ["movement", "scuttle", "carry", "swim", "dig"].includes(motion)
             ? 2
             : 0;
       phase += dt * speed * 0.36;
       const u = (elapsed % 2) / 2;
       const x = stage === "pond" ? 0 : 2.3 * Math.sin(phase);
       const yaw =
-        speed > 0 ? Math.sin(phase + 0.4) * 1.04 : stage === "cave" ? 0.72 : 0;
+        stage === "beach"
+          ? motion === "movement" || motion === "dig"
+            ? (Math.sign(Math.cos(phase)) * Math.PI) / 2
+            : 0
+          : speed > 0
+            ? Math.sin(phase + 0.4) * 1.04
+            : stage === "cave"
+              ? 0.72
+              : 0;
       let y = stage === "pond" ? 0.08 : 0;
       let state = motion;
       if (motion === "jump") {
@@ -140,7 +163,12 @@ export default function Lab() {
         {
           players: [
             pose,
-            { ...pose, x: x + 0.85, z: pose.z - 0.12, yaw: -yaw },
+            {
+              ...pose,
+              x: x + 0.85,
+              z: pose.z - 0.12,
+              yaw: stage === "beach" ? yaw : -yaw,
+            },
           ],
           focus,
           morph: motion === "morph" ? Math.min(1, elapsed / duration) : 0,
@@ -180,7 +208,13 @@ export default function Lab() {
             const next = e.target.value as Stage;
             setStage(next);
             setMotion(
-              next === "pond" ? "idle" : next === "reef" ? "swim" : "movement",
+              next === "beach"
+                ? "scuttle"
+                : next === "pond"
+                  ? "idle"
+                  : next === "reef"
+                    ? "swim"
+                    : "movement",
             );
           }}
         >

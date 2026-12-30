@@ -1,4 +1,5 @@
 import * as T from "three";
+import { own } from "./kit";
 import { ball, group, line, mesh, paint } from "./kit";
 
 export function garden(
@@ -60,6 +61,7 @@ export function garden(
   const petals = [paint(0xff9a59), paint(0xffcde5), paint(0xf6f0cd)];
   const pollen = paint(0xffca41);
 
+  own(scene, leaves, dew, wing, ...petals, pollen);
   const blade = new T.PlaneGeometry(1, 1, 2, 8);
   const pos = blade.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -221,6 +223,7 @@ export function garden(
     const milk = paint(0xffe9b9);
     const silk = paint(0xe898bb);
     const gem = paint(0xffd172);
+    own(scene, amber, milk, silk, gem);
     gem.emissive.set(0xff9228);
     for (let i = 0; i < 7; i++) {
       const x = i * 1.75 - 5.5;

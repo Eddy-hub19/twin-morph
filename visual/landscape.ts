@@ -1,5 +1,7 @@
 import * as T from "three";
+import { own } from "./kit";
 import type { GameView, RenderFrame } from "@/game3d/contracts/visual";
+import { moray, tideWarning } from "./marine";
 import { garden } from "./garden";
 import { decoration } from "./decoration";
 import { ball, group, mesh, paint, line } from "./kit";
@@ -11,10 +13,13 @@ export function landscape(root: T.Group, view: GameView) {
   const wood = paint(0x784539);
   const moss = paint(0x78b353);
   const mud = paint(0x4f3745);
+  own(root, geo, wood, moss, mud);
   const grass = new T.InstancedMesh(
     new T.ConeGeometry(0.1, 1, 5),
     paint(0x78ae36),
-    level.form === "worm" || level.form === "fish" ? 0 : 850,
+    level.form === "crab" || level.form === "worm" || level.form === "fish"
+      ? 0
+      : 850,
   );
   root.add(grass);
   if (grass.count) {
@@ -271,9 +276,11 @@ export function landscape(root: T.Group, view: GameView) {
       log.scale.set(s.x / 3, 1, s.y * 2);
     }
   }
+  const tides = (level.tides ?? []).map((t) => tideWarning(root, t));
   const fronts = (level.chases ?? []).map((chase) => {
     const g = group(root);
     const { min, max, axis } = chase;
+    if (chase.look === "moray") return moray(g, chase);
     const front = mesh(
       g,
       new T.PlaneGeometry(
@@ -318,7 +325,8 @@ export function landscape(root: T.Group, view: GameView) {
 
       updates.forEach((fn) => fn(time));
       streams.forEach((fn) => fn(frame, time));
-      fronts.forEach((fn) => fn(frame));
+      tides.forEach((fn) => fn(frame, time));
+      fronts.forEach((fn) => fn(frame, time));
     },
   };
 }
