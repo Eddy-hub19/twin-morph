@@ -29,7 +29,14 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const outdoor = form !== "worm";
   const environment = new T.Group();
   root.add(environment);
-  const ground = terrain(environment, view.world, outdoor);
+  const ground = terrain(
+    environment,
+    view.world,
+    outdoor,
+    [...view.level.levers, ...view.level.plates, ...view.level.sockets].map(
+      (o) => o.position,
+    ),
+  );
   const scenery = landscape(environment, view);
   const landing = [0, 0];
   const airborne = [false, false];

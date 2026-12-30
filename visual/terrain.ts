@@ -73,7 +73,13 @@ function grain() {
   tex.needsUpdate = true;
   return tex;
 }
-export function terrain(root: T.Group, world: WorldView, outdoor = false) {
+export function terrain(
+  root: T.Group,
+  world: WorldView,
+  outdoor = false,
+  /** Рычаги, плиты и гнёзда: рядом с ними декор не растёт, чтобы их было видно. */
+  clear: readonly { x: number; y: number; z: number }[] = [],
+) {
   const { size } = world;
   const surface = paint(0xffffff, 0.66);
   surface.vertexColors = true;
@@ -211,6 +217,14 @@ export function terrain(root: T.Group, world: WorldView, outdoor = false) {
       ) => {
         const m = c.instances[kind];
         if (m.count >= 256) return;
+        // Галька (kind 0) плоская и ничего не закрывает.
+        if (
+          kind !== 0 &&
+          clear.some(
+            (p) => Math.hypot(x - p.x, z - p.z) < 2 && Math.abs(y - p.y) < 2,
+          )
+        )
+          return;
         dummy.position.set(x, y, z);
         dummy.scale.set(a, b, d);
         dummy.rotation.z = tilt;
