@@ -1,7 +1,7 @@
 /** Общие действия бот-сценариев. Сценарий пишется в локальных координатах секции. */
 import assert from "node:assert/strict"
 import type { ComposedLevel } from "../../../shared/sim3d/levels/compose"
-import { BUTTON_INTERACT, type Vec3 } from "../../../shared/sim3d/types"
+import { BUTTON_DIG, BUTTON_INTERACT, type Vec3 } from "../../../shared/sim3d/types"
 import { isSolid } from "../../../shared/sim3d/voxel"
 import type { Order } from "../bot"
 import type { Pair } from "../harness"
@@ -94,6 +94,56 @@ export function script(game: Pair, level: ComposedLevel, sectionId: string) {
         step(order("a", a), order("b", b))
       }
       assert.fail(`${label}: не добежали ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z]))}`)
+    },
+    /** Повернуться к цели, почти не сдвигаясь. */
+    aim: (id: Id, target: Vec3) => {
+      const me = player(id)
+      const length = Math.hypot(target.x - me.x, target.z - me.z) || 1
+      step(...solo(id, { steer: { x: me.x + ((target.x - me.x) / length) * 0.02, y: me.y, z: me.z + ((target.z - me.z) / length) * 0.02 } }))
+    },
+    /** Оба стреляют языком в один тик. */
+    volley: () => {
+      step({}, {})
+      step({ buttons: BUTTON_DIG }, { buttons: BUTTON_DIG })
+      step({}, {})
+    },
+    /** Дойти до рычага, оглушая его стража языком, и дёрнуть. */
+    hunt: (id: Id, enemy: string, lever: Vec3) => {
+      for (let i = 0; i < 1500; i++) {
+        if (s.latched(id === "a" ? "north" : "south")) return
+        const me = player(id)
+        const foe = snapshot().enemies.find((e) => e.id === own(enemy))!
+        const distance = Math.hypot(foe.x - me.x, foe.z - me.z)
+        if (!foe.stunned && distance < 6 && !me.downed) {
+          s.aim(id, foe)
+          step(...solo(id, { buttons: BUTTON_DIG }))
+          step({}, {})
+        } else if (at(id, lever, 0.8)) s.use(id)
+        else step(...solo(id, foe.stunned ? { goto: lever } : {}))
+      }
+      assert.fail(`${enemy}: рычаг не взят ${JSON.stringify(player(id))}`)
+    },
+    /** Нырнуть к точкам на дне и замереть там. */
+    dive: (a: Vec3, b: Vec3, done: () => boolean, label: string) => {
+      const order = (id: Id, target: Vec3): Order => {
+        const me = player(id)
+        const flat = Math.hypot(me.x - target.x, me.z - target.z)
+        return flat > 0.3 ? { steer: target, my: me.swimming && me.y < 2 ? 1 : me.grounded && me.y > 2.5 ? 0 : 0 } : { my: -1 }
+      }
+      for (let i = 0; i < 1500; i++) {
+        if (done()) return
+        step(order("a", a), order("b", b))
+      }
+      assert.fail(`${label}: ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z, p.downed]))}`)
+    },
+    /** Нести тяжёлое вдвоём напрямую, выбираясь из воды. */
+    haul: (a: Vec3, b: Vec3, label: string) => {
+      for (let i = 0; i < 1500; i++) {
+        if (at("a", a, 0.5) && at("b", b, 0.5)) return
+        const up = (id: Id) => (player(id).swimming ? 1 : 0)
+        step({ steer: a, my: up("a") }, { steer: b, my: up("b") })
+      }
+      assert.fail(`${label}: ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z, p.carrying]))}`)
     },
     /** Оба в кокон и держать «действие». */
     cocoon: (a: Vec3, b: Vec3) => {
