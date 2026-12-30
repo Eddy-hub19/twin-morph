@@ -21,6 +21,8 @@ import { createLevelWorld } from "@/shared/sim3d/world"
 import { getGameServerUrl } from "@/game/network/GameSocket"
 import type { GameView, RenderFrame, RenderPlayer } from "../contracts/visual"
 import { InputController } from "./input"
+import { Soundscape } from "../audio/Soundscape"
+import { CINEMATIC_SECONDS } from "../ui/CinematicCamera"
 
 const SESSION_KEY = "twin-morph-3d.sessionId"
 /** Показываем чужие объекты с этой задержкой — два снапшота запаса. */
@@ -48,6 +50,7 @@ export interface HudState {
   goal: string | null
   form: Form
   chasing: boolean
+  story: { title: string; text: string; tone: "calm" | "danger" | "wonder" } | null
 }
 
 const initialHud: HudState = {
@@ -67,6 +70,7 @@ const initialHud: HudState = {
   goal: null,
   form: "worm",
   chasing: false,
+  story: null,
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -110,6 +114,10 @@ const advance = (solids: SolidState[], steps: number): SolidState[] =>
 
 export class GameClient {
   public readonly input = new InputController()
+  public readonly sound = new Soundscape()
+  private storySeen = new Set<string>()
+  private storyUntil = 0
+  private focus: { at: Vec3; since: number } | null = null
   private socket: Socket<ServerToClient3D, ClientToServer3D> | null = null
   private level: LevelDefinition | null = null
   private seed = 0
@@ -177,6 +185,7 @@ export class GameClient {
   }
 
   public stop(): void {
+    this.sound.dispose()
     if (this.timer) clearInterval(this.timer)
     this.detachInput?.()
     this.socket?.removeAllListeners()
@@ -245,6 +254,9 @@ export class GameClient {
     this.previousPredicted = null
     this.smoothing = { x: 0, y: 0, z: 0 }
     this.view = this.createView(level)
+    this.sound.enter(level)
+    this.focus = null
+    this.storyUntil = 0
     const chapter = CAMPAIGN.findIndex((c) => c.levelId === level.id)
     this.setHud({
       crystalsTotal: level.crystals.length,
@@ -297,9 +309,40 @@ export class GameClient {
     if (this.snapshots.length > 30) this.snapshots.shift()
 
     this.reconcile(snapshot)
+    const ears = this.ears(snapshot)
+    if (ears) {
+      this.sound.update(ears, snapshot, this.playerId)
+      for (const event of snapshot.events) this.sound.event(event, ears, snapshot)
+      this.tell(snapshot, ears.position)
+    }
     for (const event of snapshot.events) for (const listener of this.eventListeners) listener(event)
     this.updateHud(snapshot)
     if (nextLevel) for (const listener of this.viewListeners) listener()
+  }
+
+  private ears(snapshot: MatchSnapshot) {
+    const position = this.predicted ?? snapshot.players.find((p) => p.id === this.playerId)
+    return position ? { position, yaw: this.input.camera.getYaw() } : null
+  }
+
+  /** Сюжетная вставка: один раз, когда игрок впервые входит в её объём. */
+  private tell(snapshot: MatchSnapshot, at: Vec3): void {
+    const now = performance.now()
+    if (this.hud.story && now > this.storyUntil) this.setHud({ story: null })
+    if (snapshot.phase !== "playing" || now < this.storyUntil) return
+    const story = this.level?.story?.find((s) => !this.storySeen.has(s.id) && at.x >= s.min.x && at.x < s.max.x && at.z >= s.min.z && at.z < s.max.z)
+    if (!story) return
+    this.storySeen.add(story.id)
+    this.storyUntil = now + 5500
+    this.focus = story.focus ? { at: story.focus, since: now } : null
+    this.setHud({ story: { title: story.title, text: story.text, tone: story.tone } })
+  }
+
+  /** Для камеры: куда смотреть и идёт ли погоня. */
+  public cinematic(): { focus: { at: Vec3; elapsed: number } | null; chasing: boolean } {
+    const elapsed = this.focus ? (performance.now() - this.focus.since) / 1000 : 0
+    if (elapsed > CINEMATIC_SECONDS) this.focus = null
+    return { focus: this.focus && { at: this.focus.at, elapsed }, chasing: this.hud.chasing }
   }
 
   private reconcile(snapshot: MatchSnapshot): void {

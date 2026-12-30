@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "re
 import { BUTTON_DIG, BUTTON_INTERACT, EMOTES, type Emote, type Form, type GameEvent } from "@/shared/sim3d/types"
 import { GameClient } from "../net/GameClient"
 import { VisualScene } from "../visualScene"
+import { CinematicCamera } from "./CinematicCamera"
 import styles from "./Game3D.module.css"
 
 const EMOTE_LABELS: Record<Emote, string> = { wave: "👋", help: "🆘", here: "📍", yes: "👍" }
@@ -71,6 +72,17 @@ function Session({ client }: { client: GameClient }) {
   const view = useSyncExternalStore(client.subscribeView, client.getView)
   const [emote, setEmote] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [muted, setMuted] = useState(false)
+
+  useEffect(() => {
+    // Звук включается с первого касания или клавиши — иначе браузер не даст.
+    window.addEventListener("pointerdown", client.sound.unlock)
+    window.addEventListener("keydown", client.sound.unlock)
+    return () => {
+      window.removeEventListener("pointerdown", client.sound.unlock)
+      window.removeEventListener("keydown", client.sound.unlock)
+    }
+  }, [client])
 
   useEffect(() => {
     if (!view) return
@@ -116,6 +128,7 @@ function Session({ client }: { client: GameClient }) {
       {view && (
         <Canvas camera={{ fov: 48 }} dpr={[1, 1.75]}>
           <VisualScene view={view} camera={client.input.camera} />
+          <CinematicCamera client={client} />
         </Canvas>
       )}
 
@@ -132,6 +145,16 @@ function Session({ client }: { client: GameClient }) {
         </div>
         <div className={styles.panel}>
           <div>💎 {hud.crystals}/{hud.crystalsTotal}</div>
+          <button
+            className={styles.link}
+            onClick={() => {
+              client.sound.unlock()
+              client.sound.setMuted(!muted)
+              setMuted(!muted)
+            }}
+          >
+            {muted ? "🔇 Звук выключен" : "🔊 Звук"}
+          </button>
           {hud.roomCode && <div>Комната <b>{hud.roomCode}</b></div>}
           <div>Напарник: {hud.partner === "online" ? "в игре" : hud.partner === "offline" ? "переподключается" : "ещё не вошёл"}</div>
           {hud.partner !== "online" && hud.roomCode && (
@@ -145,6 +168,12 @@ function Session({ client }: { client: GameClient }) {
         </div>
       </div>
 
+      {hud.story && hud.morphProgress === 0 && (
+        <div key={hud.story.title} className={`${styles.story} ${styles[hud.story.tone]}`}>
+          <strong>{hud.story.title}</strong>
+          <span>{hud.story.text}</span>
+        </div>
+      )}
       {emote && <div className={styles.emote}>{emote}</div>}
       {hud.morphProgress > 0 && <div className={styles.flash} style={{ opacity: Math.max(0, (hud.morphProgress - 0.8) * 5) }} />}
 

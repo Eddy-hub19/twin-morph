@@ -34,9 +34,6 @@ const TONGUE_COOLDOWN = 0.8
 /** Дальше этого носильщики выпускают тяжёлый предмет. */
 const HEAVY_REACH = 2.2
 const BLOCK_SPEED = 1.5
-const ENEMY_PATROL_SPEED = 1.6
-const ENEMY_CHASE_SPEED = 2.5
-const ENEMY_SIGHT = 4.5
 const ENEMY_LEASH = 8
 const ENEMY_SHAPE = { halfWidth: 0.4, height: 0.7 }
 const ENEMY_KINDS = {
