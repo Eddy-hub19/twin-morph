@@ -5,6 +5,8 @@ import { getFrontendUrl } from "./frontend-url"
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule)
+  // Чтобы 3D-комнаты успели сохраниться при остановке контейнера.
+  app.enableShutdownHooks()
 
   const frontendUrl = getFrontendUrl()
   app.enableCors({
