@@ -13,6 +13,7 @@ import {
   PROTOCOL_VERSION,
   type ClientToServer3D,
   type DevCommand,
+  type SoloControl,
   type Join3DAck,
   type ServerToClient3D,
 } from "@/shared/sim3d/protocol"
@@ -35,6 +36,8 @@ export type Status = "connecting" | "ready" | "reconnecting" | "replaced" | "err
 
 export interface HudState {
   status: Status
+  /** null — игра вдвоём. */
+  solo: SoloControl | null
   error: string | null
   roomCode: string | null
   partner: "absent" | "online" | "offline"
@@ -56,6 +59,7 @@ export interface HudState {
 
 const initialHud: HudState = {
   status: "connecting",
+  solo: null,
   error: null,
   roomCode: null,
   partner: "absent",
@@ -143,6 +147,7 @@ export class GameClient {
   private framesSince = performance.now()
   private gpu = { geometries: 0, textures: 0, calls: 0 }
   private resyncs = 0
+  private soloIds: [string, string] | null = null
   private resyncing = false
   private hud: HudState
   private hudListeners = new Set<() => void>()
@@ -153,6 +158,7 @@ export class GameClient {
   constructor(
     roomCode: string | null,
     private readonly onRoomCode: (code: string) => void,
+    private readonly startSolo = false,
   ) {
     this.roomCode = roomCode
     this.hud = { ...initialHud, roomCode }
@@ -201,6 +207,30 @@ export class GameClient {
 
   public emote(emote: Emote): void {
     this.socket?.emit("emote", emote)
+  }
+
+  /** Одиночная игра: управлять другим персонажем. */
+  public switchCharacter(): void {
+    const solo = this.hud.solo
+    if (!solo || !this.soloIds) return
+    const active = solo.active === 0 ? 1 : 0
+    this.playerId = this.soloIds[active]
+    this.pending = []
+    this.smoothing = { x: 0, y: 0, z: 0 }
+    const next = this.snapshots[this.snapshots.length - 1]?.players.find((p) => p.id === this.playerId)
+    this.predicted = next ? toBody(next) : null
+    this.previousPredicted = next ? { x: next.x, y: next.y, z: next.z } : null
+    this.control({ ...solo, active })
+  }
+
+  /** Одиночная игра: второй повторяет ввод первого. */
+  public toggleTogether(): void {
+    if (this.hud.solo) this.control({ ...this.hud.solo, together: !this.hud.solo.together })
+  }
+
+  private control(solo: SoloControl): void {
+    this.setHud({ solo })
+    this.socket?.emit("control", solo)
   }
 
   public requestRespawn(): void {
@@ -260,7 +290,7 @@ export class GameClient {
     this.resyncing = false
     this.socket?.emit(
       "join",
-      { protocol: PROTOCOL_VERSION, sessionId: this.sessionId(), roomCode: this.roomCode ?? undefined },
+      { protocol: PROTOCOL_VERSION, sessionId: this.sessionId(), roomCode: this.roomCode ?? undefined, solo: this.startSolo },
       (ack) => this.load(ack),
     )
   }
@@ -273,6 +303,8 @@ export class GameClient {
       return
     }
     this.playerId = ack.playerId
+    this.soloIds = ack.solo?.ids ?? null
+    this.setHud({ solo: ack.solo ? { active: ack.solo.active, together: ack.solo.together } : null })
     this.roomCode = ack.roomCode
     // resync keeps the socket and the server's last accepted sequence.
     if (!resync) {

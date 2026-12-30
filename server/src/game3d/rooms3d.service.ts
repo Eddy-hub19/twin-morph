@@ -4,8 +4,8 @@ import { randomSeed } from "../../../shared/rng"
 import { LEVELS } from "../../../shared/sim3d/levels"
 import { Match } from "../../../shared/sim3d/match"
 import { SIM_HZ } from "../../../shared/sim3d/physics"
-import { MAX_INPUTS_PER_PACKET, SNAPSHOT_EVERY_TICKS, type DevCommand } from "../../../shared/sim3d/protocol"
-import { EMOTES, type Emote, type InputFrame, type MatchSnapshot } from "../../../shared/sim3d/types"
+import { MAX_INPUTS_PER_PACKET, SNAPSHOT_EVERY_TICKS, type DevCommand, type SoloControl } from "../../../shared/sim3d/protocol"
+import { BUTTON_INTERACT, EMOTES, type Emote, type InputFrame, type MatchSnapshot } from "../../../shared/sim3d/types"
 import { ProgressStore, type CampaignSave } from "./progress.store"
 
 /** Комната без подключённых игроков выгружается из памяти (прогресс — на диске). */
@@ -27,7 +27,18 @@ interface Seat {
   budget: number
 }
 
+/** Одиночная игра: одно место, два персонажа. */
+export interface Solo extends SoloControl {
+  ids: [string, string]
+  /** Что продолжает держать оставленный персонаж («замереть», кокон). */
+  held: [number, number]
+  buttons: number
+}
+
 export interface Room3D {
+  solo: Solo | null
+  /** Комната сохранена как одиночная, но игрок ещё не вернулся. */
+  savedSolo: boolean
   code: string
   match: Match
   seats: Seat[]
@@ -79,8 +90,12 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     return this.rooms.get(code)
   }
 
-  public join(sessionId: string, socketId: string, requestedCode?: string): { room: Room3D; seat: Seat; replacedSocketId: string | null } {
+  public join(sessionId: string, socketId: string, requestedCode?: string, solo = false): { room: Room3D; seat: Seat; replacedSocketId: string | null } {
     const room = requestedCode ? this.open(requestedCode.trim().toUpperCase()) : this.create()
+    // Комнату вдвоём можно продолжить одному, только если в ней никого нет.
+    const alone = room.solo !== null || room.savedSolo || (solo && room.seats.every((s) => s.socketId === null || s.sessionId === sessionId))
+    if (alone) return this.joinSolo(room, sessionId, socketId)
+    if (solo) throw new Error("В комнате уже играют вдвоём")
     let seat = room.seats.find((s) => s.sessionId === sessionId)
     if (!seat) {
       if (room.seats.length >= 2) {
@@ -105,13 +120,52 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     return { room, seat, replacedSocketId }
   }
 
+  private joinSolo(room: Room3D, sessionId: string, socketId: string): { room: Room3D; seat: Seat; replacedSocketId: string | null } {
+    let seat = room.solo ? room.seats.find((s) => s.sessionId === sessionId) : undefined
+    if (!seat) {
+      if (room.solo && room.seats.some((s) => s.socketId !== null)) throw new Error("Это одиночная игра, она уже открыта в другом окне")
+      for (const old of room.seats) room.match.removePlayer(old.playerId)
+      if (room.solo) room.match.removePlayer(room.solo.ids[1])
+      const ids: [string, string] = [randomUUID(), randomUUID()]
+      ids.forEach((id, slot) => room.match.addPlayer(id, slot as 0 | 1))
+      seat = { playerId: ids[0], sessionId, socketId: null, queue: [], lastSeq: 0, starved: 0, budget: 0 }
+      room.seats = [seat]
+      room.reserved = []
+      room.solo = { ids, active: 0, together: false, held: [0, 0], buttons: 0 }
+    }
+    const replacedSocketId = seat.socketId !== socketId ? seat.socketId : null
+    Object.assign(seat, { socketId, queue: [], lastSeq: 0, starved: 0, budget: 0 })
+    for (const id of room.solo!.ids) {
+      room.match.setConnected(id, false)
+      room.match.setConnected(id, true)
+    }
+    room.idleSince = null
+    this.persist(room)
+    return { room, seat, replacedSocketId }
+  }
+
+  /** Переключение персонажа или режима «вместе». */
+  public control(code: string, socketId: string, control: Partial<SoloControl> | undefined): void {
+    const room = this.rooms.get(code)
+    const seat = room?.seats.find((s) => s.socketId === socketId)
+    const solo = room?.solo
+    if (!room || !seat || !solo || (control?.active !== 0 && control?.active !== 1)) return
+    if (control.active !== solo.active) {
+      solo.held[solo.active] = solo.buttons & BUTTON_INTERACT
+      solo.held[control.active] = 0
+      solo.active = control.active
+    }
+    solo.together = control.together === true
+    seat.queue = []
+  }
+
   public disconnect(code: string, socketId: string): void {
     const room = this.rooms.get(code)
     const seat = room?.seats.find((s) => s.socketId === socketId)
     if (!room || !seat) return
     seat.socketId = null
     seat.queue = []
-    room.match.setConnected(seat.playerId, false)
+    for (const id of room.solo?.ids ?? [seat.playerId]) room.match.setConnected(id, false)
     if (room.seats.every((s) => s.socketId === null)) {
       room.idleSince = Date.now()
       this.persist(room)
@@ -139,13 +193,13 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
   public emote(code: string, socketId: string, emote: unknown): void {
     const room = this.rooms.get(code)
     const seat = room?.seats.find((s) => s.socketId === socketId)
-    if (room && seat && EMOTES.includes(emote as Emote)) room.match.emote(seat.playerId, emote as Emote)
+    if (room && seat && EMOTES.includes(emote as Emote)) room.match.emote(room.solo ? room.solo.ids[room.solo.active] : seat.playerId, emote as Emote)
   }
 
   public respawn(code: string, socketId: string): void {
     const room = this.rooms.get(code)
     const seat = room?.seats.find((s) => s.socketId === socketId)
-    if (room && seat) room.match.requestRespawn(seat.playerId)
+    if (room && seat) for (const id of room.solo?.ids ?? [seat.playerId]) room.match.requestRespawn(id)
   }
 
   /** Команда разработчика. Перед первой правкой комнаты копия сохранения остаётся рядом. */
@@ -162,6 +216,20 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     return true
   }
 
+  /** Ввод одиночки: активному как есть, второму — тот же или «стою и держу». */
+  private split(solo: Solo, seat: Seat | undefined, inputs: Map<string, InputFrame[]>): void {
+    const frames = seat && (inputs.get(seat.playerId) as InputFrame[] | undefined)
+    if (!seat || !frames) return
+    inputs.delete(seat.playerId)
+    solo.buttons = frames[frames.length - 1].buttons
+    const other = solo.active === 0 ? 1 : 0
+    inputs.set(solo.ids[solo.active], frames)
+    inputs.set(
+      solo.ids[other],
+      solo.together ? frames : frames.map(() => ({ seq: 0, mx: 0, my: 0, mz: 0, buttons: solo.held[other] })),
+    )
+  }
+
   private create(): Room3D {
     let code: string
     do code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("")
@@ -174,11 +242,11 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     if (live) return live
     const save = /^[A-Z0-9]{6}$/.test(code) ? this.store.load(code) : null
     if (!save) throw new Error("Комната не найдена")
-    return this.register(code, Match.restore(save), save.seats)
+    return this.register(code, Match.restore(save), save.seats, save.solo === true)
   }
 
-  private register(code: string, match: Match, reserved: CampaignSave["seats"] = []): Room3D {
-    const room: Room3D = { code, match, seats: [], idleSince: null, reserved, savedRevision: match.saveRevision, ticks: 0 }
+  private register(code: string, match: Match, reserved: CampaignSave["seats"] = [], savedSolo = false): Room3D {
+    const room: Room3D = { solo: null, savedSolo, code, match, seats: [], idleSince: null, reserved, savedRevision: match.saveRevision, ticks: 0 }
     this.rooms.set(code, room)
     this.persist(room)
     return room
@@ -189,7 +257,7 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     const live = room.seats.map((s) => ({ sessionId: s.sessionId, slot: room.match.slotOf(s.playerId) }))
     // Ещё не вернувшиеся сохраняют за собой место.
     const absent = room.reserved.filter((r) => !live.some((s) => s.sessionId === r.sessionId || s.slot === r.slot))
-    this.store.save({ ...room.match.serialize(), roomCode: room.code, seats: [...live, ...absent], savedAt: Date.now() })
+    this.store.save({ ...room.match.serialize(), roomCode: room.code, seats: [...live, ...absent], solo: room.solo !== null || room.savedSolo, savedAt: Date.now() })
   }
 
   private tick(): void {
@@ -213,6 +281,7 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
           inputs.set(seat.playerId, [{ seq: seat.lastSeq, mx: 0, my: 0, mz: 0, buttons: 0 }])
         }
       }
+      if (room.solo) this.split(room.solo, room.seats[0], inputs)
       room.match.tick(inputs)
 
       room.ticks += 1

@@ -7,7 +7,7 @@ import {
   WebSocketGateway,
 } from "@nestjs/websockets"
 import type { Namespace, Socket } from "socket.io"
-import { NAMESPACE_3D, PROTOCOL_VERSION, type DevCommand, type Join3DAck, type Join3DPayload } from "../../../shared/sim3d/protocol"
+import { NAMESPACE_3D, PROTOCOL_VERSION, type DevCommand, type Join3DAck, type Join3DPayload, type SoloControl } from "../../../shared/sim3d/protocol"
 import { getFrontendUrl } from "../frontend-url"
 import { DevAccess } from "./dev.access"
 import { Rooms3DService, type Room3D } from "./rooms3d.service"
@@ -35,7 +35,7 @@ export class Game3DGateway implements OnGatewayInit, OnGatewayDisconnect {
     try {
       this.leave(client)
       const code = typeof payload.roomCode === "string" ? payload.roomCode : undefined
-      const { room, seat, replacedSocketId } = this.rooms.join(payload.sessionId, client.id, code)
+      const { room, seat, replacedSocketId } = this.rooms.join(payload.sessionId, client.id, code, payload.solo === true)
       if (replacedSocketId) {
         const previous = this.namespace.sockets.get(replacedSocketId) as Socket3D | undefined
         previous?.emit("replaced")
@@ -60,6 +60,11 @@ export class Game3DGateway implements OnGatewayInit, OnGatewayDisconnect {
   @SubscribeMessage("input")
   public input(@ConnectedSocket() client: Socket3D, @MessageBody() frames: unknown): void {
     if (client.data.roomCode) this.rooms.pushInput(client.data.roomCode, client.id, frames)
+  }
+
+  @SubscribeMessage("control")
+  public control(@ConnectedSocket() client: Socket3D, @MessageBody() control: SoloControl): void {
+    if (client.data.roomCode) this.rooms.control(client.data.roomCode, client.id, control)
   }
 
   @SubscribeMessage("emote")
@@ -106,7 +111,8 @@ export class Game3DGateway implements OnGatewayInit, OnGatewayDisconnect {
     this.namespace.to(room.code).emit("snapshot", snapshot)
     return {
       ok: true,
-      playerId,
+      playerId: room.solo ? room.solo.ids[room.solo.active] : playerId,
+      solo: room.solo ? { ids: room.solo.ids, active: room.solo.active, together: room.solo.together } : undefined,
       roomCode: room.code,
       levelId: room.match.level.id,
       seed: room.match.seed,

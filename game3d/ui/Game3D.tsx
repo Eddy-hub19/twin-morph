@@ -16,16 +16,51 @@ const SWIMMERS: Form[] = ["frog", "fish"]
 const ABILITY: Partial<Record<Form, string>> = { worm: "Рыть", frog: "Язык", fish: "Рывок", crab: "Клешни" }
 
 function createClient(): GameClient {
-  const code = new URLSearchParams(window.location.search).get("room")
-  return new GameClient(code, (roomCode) => {
-    const url = new URL(window.location.href)
-    url.searchParams.set("room", roomCode)
-    window.history.replaceState(null, "", url)
-  })
+  const params = new URLSearchParams(window.location.search)
+  return new GameClient(
+    params.get("room"),
+    (roomCode) => {
+      const url = new URL(window.location.href)
+      url.searchParams.set("room", roomCode)
+      window.history.replaceState(null, "", url)
+    },
+    params.get("solo") === "1",
+  )
 }
 
+/** По ссылке с комнатой входим сразу, иначе сначала выбор режима. */
 export default function Game3D() {
   // Компонент грузится только в браузере (ssr: false), window уже есть.
+  const [chosen, setChosen] = useState(() => {
+    const params = new URLSearchParams(window.location.search)
+    return params.has("room") || params.has("solo")
+  })
+  if (chosen) return <Play />
+
+  const choose = (solo: boolean) => {
+    const url = new URL(window.location.href)
+    if (solo) url.searchParams.set("solo", "1")
+    window.history.replaceState(null, "", url)
+    setChosen(true)
+  }
+  return (
+    <div className={styles.root}>
+      <div className={styles.menu}>
+        <h1>Twin Morph</h1>
+        <button onClick={() => choose(true)}>
+          <b>Один игрок</b>
+          <span>Управляете обоими: Tab — переключить, G — идти вместе</span>
+        </button>
+        <button onClick={() => choose(false)}>
+          <b>Вдвоём по сети</b>
+          <span>Создайте комнату и отправьте напарнику ссылку</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Play() {
   const [client] = useState(createClient)
 
   useEffect(() => {
@@ -103,6 +138,11 @@ function Session({ client }: { client: GameClient }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.code === "Tab" && client.getHud().solo) {
+        event.preventDefault()
+        if (!event.repeat) client.switchCharacter()
+      }
+      if (event.code === "KeyG" && !event.repeat) client.toggleTogether()
       const index = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(event.code)
       if (index >= 0) client.emote(EMOTES[index])
       const yaw = client.input.camera.getYaw()
@@ -159,8 +199,21 @@ function Session({ client }: { client: GameClient }) {
             {muted ? "🔇 Звук выключен" : "🔊 Звук"}
           </button>
           {hud.roomCode && <div>Комната <b>{hud.roomCode}</b></div>}
-          <div>Напарник: {hud.partner === "online" ? "в игре" : hud.partner === "offline" ? "переподключается" : "ещё не вошёл"}</div>
-          {hud.partner !== "online" && hud.roomCode && (
+          {hud.solo ? (
+            <>
+              <div>Сейчас: {hud.solo.active === 0 ? "розовый" : "голубой"}</div>
+              <button className={styles.link} onClick={() => client.switchCharacter()}>
+                Сменить (Tab)
+              </button>
+              <br />
+              <button className={styles.link} onClick={() => client.toggleTogether()}>
+                Вместе (G): {hud.solo.together ? "да" : "нет"}
+              </button>
+            </>
+          ) : (
+            <div>Напарник: {hud.partner === "online" ? "в игре" : hud.partner === "offline" ? "переподключается" : "ещё не вошёл"}</div>
+          )}
+          {!hud.solo && hud.partner !== "online" && hud.roomCode && (
             <button
               className={styles.link}
               onClick={() => void navigator.clipboard.writeText(window.location.href).then(() => setCopied(true))}
@@ -201,7 +254,7 @@ function Session({ client }: { client: GameClient }) {
 
       {hud.hint && !hud.complete && hud.morphProgress === 0 && <div className={styles.hint}>{hud.hint}</div>}
       <div className={styles.keys}>
-        WASD — идти · F — способность · E — действие / замереть · Space/C — вверх/вниз · Q/R — камера · 1–4 — сигналы · геймпад поддерживается
+        WASD — идти · F — способность · E — действие / замереть · Space/C — вверх/вниз · Q/R — камера · 1–4 — сигналы · {hud.solo ? "Tab — сменить персонажа · G — вместе" : "геймпад поддерживается"}
       </div>
 
       <div className={styles.touch}>

@@ -9,6 +9,7 @@ export interface CampaignSave extends MatchSave {
   /** Кто за каким персонажем: после перезапуска игроки получают своих. */
   seats: { sessionId: string; slot: 0 | 1 }[]
   savedAt: number
+  solo?: boolean
 }
 
 /**
