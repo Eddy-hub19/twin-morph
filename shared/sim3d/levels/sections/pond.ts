@@ -5,7 +5,7 @@
 import { Material } from "../../voxel"
 import type { Section, Kit } from "../compose"
 
-const { Air, Soil, Rock, Root, Slick, Water, Plank } = Material
+const { Air, Soil, Rock, Root, Slick, Plank } = Material
 
 /** Комната с берегом; локальные x 1..w-2 плюс проёмы в торцах. */
 const marsh = (k: Kit, x0: number, x1: number, z0 = 4, z1 = 19) => {
