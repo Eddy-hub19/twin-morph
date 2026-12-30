@@ -21,7 +21,7 @@ import {
 } from "./types"
 import { isSolid, Material, type VoxelWorld } from "./voxel"
 import { createLevelWorld } from "./world"
-import { layoutOf, SAVE_VERSION, type SaveLayout } from "./migrate"
+import { builtCells, layoutOf, progressAt, SAVE_VERSION, type SaveLayout } from "./migrate"
 
 const DIG_SECONDS: Record<number, number> = { [Material.Soil]: 0.4, [Material.Clay]: 1.6 }
 const DIG_HIT_EVERY_TICKS = 5
@@ -791,6 +791,41 @@ export class Match {
   public requestRespawn(id: string): void {
     const player = this.players.get(id)
     if (player && player.connected && this.phase === "playing") this.respawn(player)
+  }
+
+  /** Инструмент разработчика: глава с контрольной точки, всё до неё пройдено. */
+  public devWarp(levelId: string, checkpointId: string | null): boolean {
+    const level = LEVELS.find((l) => l.id === levelId)
+    if (!level || (checkpointId !== null && !level.checkpoints.some((c) => c.id === checkpointId))) return false
+    const progress = progressAt(levelId, checkpointId)
+    this.load(levelId, this.seed)
+    this.checkpointId = progress.checkpointId
+    this.latched = new Set(progress.latched)
+    this.carryables = progress.carryables
+    for (const [index, material] of builtCells(levelId, progress.latched)) this.setCell(index, material)
+    this.updateGates()
+    for (const player of this.players.values()) {
+      player.body = this.freshBody(player.slot)
+      player.downedFor = 0
+      player.invulnerableFor = INVULNERABLE_SECONDS
+    }
+    this.world.boxes = this.solids()
+    this.pendingCells.clear()
+    this.events = [{ type: "levelStarted", levelId }]
+    this.saveRevision += 1
+    return true
+  }
+
+  /** Инструмент разработчика: повторить превращение в конце текущей главы. */
+  public devMorph(): void {
+    this.phase = "morph"
+    this.morphFor = 0
+    for (const player of this.players.values()) this.drop(player.id)
+    this.events.push({ type: "metamorphosis", from: this.level.form, to: this.level.nextForm })
+  }
+
+  public get checkpoint(): string | null {
+    return this.checkpointId
   }
 
   private sendHome(item: CarryableSnapshot): void {

@@ -25,6 +25,7 @@ const AMBIENCE: Partial<Record<Form, { drone: number; filter: number; chirp: [nu
   ant: { drone: 82, filter: 500, chirp: [2400, 2100], every: 1.7 },
   frog: { drone: 98, filter: 900, chirp: [420, 610], every: 1.3 },
   fish: { drone: 46, filter: 160, chirp: [300, 700], every: 1.9 },
+  crab: { drone: 62, filter: 700, chirp: [1500, 900], every: 2.2 },
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))

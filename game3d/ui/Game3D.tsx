@@ -6,6 +6,7 @@ import { BUTTON_DIG, BUTTON_INTERACT, EMOTES, type Emote, type Form, type GameEv
 import { GameClient } from "../net/GameClient"
 import { VisualScene } from "../visualScene"
 import { CinematicCamera } from "./CinematicCamera"
+import { DevPanel, devRequested, DevProbe } from "./DevPanel"
 import styles from "./Game3D.module.css"
 
 const EMOTE_LABELS: Record<Emote, string> = { wave: "👋", help: "🆘", here: "📍", yes: "👍" }
@@ -73,6 +74,7 @@ function Session({ client }: { client: GameClient }) {
   const [emote, setEmote] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [dev] = useState(devRequested)
 
   useEffect(() => {
     // Звук включается с первого касания или клавиши — иначе браузер не даст.
@@ -129,6 +131,7 @@ function Session({ client }: { client: GameClient }) {
         <Canvas camera={{ fov: 48 }} dpr={[1, 1.75]}>
           <VisualScene view={view} camera={client.input.camera} />
           <CinematicCamera client={client} />
+          {dev && <DevProbe client={client} />}
         </Canvas>
       )}
 
@@ -177,6 +180,8 @@ function Session({ client }: { client: GameClient }) {
       {emote && <div className={styles.emote}>{emote}</div>}
       {hud.morphProgress > 0 && <div className={styles.flash} style={{ opacity: Math.max(0, (hud.morphProgress - 0.8) * 5) }} />}
 
+      {dev && <DevPanel client={client} />}
+
       <div className={styles.center}>
         {hud.status === "connecting" && <div className={styles.panel}>Подключаемся… сервер может просыпаться до минуты</div>}
         {hud.status === "reconnecting" && <div className={styles.panel}>Связь потеряна, переподключаемся…</div>}
@@ -186,7 +191,7 @@ function Session({ client }: { client: GameClient }) {
             {hud.error} · <a href="/3d">Новая игра</a>
           </div>
         )}
-        {hud.chasing && <div className={styles.alarm}>Обвал! Вперёд!</div>}
+        {hud.chasing && <div className={styles.alarm}>{hud.form === "fish" ? "Мурена! Плывите!" : "Обвал! Вперёд!"}</div>}
         {hud.morphProgress > 0 && <div className={styles.alarm}>Метаморфоза</div>}
         {hud.downed && <div className={styles.panel}>Вас сбили! Напарник может помочь, удерживая «действие»</div>}
         {hud.reviveProgress > 0 && <progress value={hud.reviveProgress} />}

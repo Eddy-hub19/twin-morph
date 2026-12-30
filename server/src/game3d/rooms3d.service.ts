@@ -4,7 +4,7 @@ import { randomSeed } from "../../../shared/rng"
 import { LEVELS } from "../../../shared/sim3d/levels"
 import { Match } from "../../../shared/sim3d/match"
 import { SIM_HZ } from "../../../shared/sim3d/physics"
-import { MAX_INPUTS_PER_PACKET, SNAPSHOT_EVERY_TICKS } from "../../../shared/sim3d/protocol"
+import { MAX_INPUTS_PER_PACKET, SNAPSHOT_EVERY_TICKS, type DevCommand } from "../../../shared/sim3d/protocol"
 import { EMOTES, type Emote, type InputFrame, type MatchSnapshot } from "../../../shared/sim3d/types"
 import { ProgressStore, type CampaignSave } from "./progress.store"
 
@@ -146,6 +146,20 @@ export class Rooms3DService implements OnModuleInit, OnModuleDestroy {
     const room = this.rooms.get(code)
     const seat = room?.seats.find((s) => s.socketId === socketId)
     if (room && seat) room.match.requestRespawn(seat.playerId)
+  }
+
+  /** Команда разработчика. Перед первой правкой комнаты копия сохранения остаётся рядом. */
+  public dev(code: string, command: DevCommand): boolean {
+    const room = this.rooms.get(code)
+    if (!room) return false
+    if (command.type === "check") return true
+    this.persist(room)
+    this.store.backup(code, "dev")
+    if (command.type === "morph") room.match.devMorph()
+    else if (command.type === "restart") return room.match.devWarp(room.match.level.id, room.match.checkpoint)
+    else if (command.type === "warp") return room.match.devWarp(String(command.levelId), command.checkpointId === null ? null : String(command.checkpointId))
+    else return false
+    return true
   }
 
   private create(): Room3D {

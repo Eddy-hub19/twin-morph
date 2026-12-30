@@ -66,7 +66,7 @@ const V2_CHECKPOINTS: Record<string, string> = {
 }
 
 /** Всё пройденное до контрольной точки: рычаги, гнёзда, постройки, погони. */
-function progressAt(levelId: string, checkpointId: string | null): Pick<MatchSave, "latched" | "carryables" | "checkpointId"> {
+export function progressAt(levelId: string, checkpointId: string | null): Pick<MatchSave, "latched" | "carryables" | "checkpointId"> {
   const level = composed(levelId)
   const checkpoint = level.checkpoints.find((c) => c.id === checkpointId)
   const reached = checkpoint ? level.sections.findIndex((s) => s.id === checkpoint.id.split(".")[1]) : 0
@@ -86,7 +86,7 @@ function progressAt(levelId: string, checkpointId: string | null): Pick<MatchSav
 }
 
 /** Клетки построек в пройденных гнёздах. */
-function builtCells(levelId: string, latched: string[]): MatchSave["cells"] {
+export function builtCells(levelId: string, latched: string[]): MatchSave["cells"] {
   const level = getLevel(levelId)
   return level.sockets
     .filter((s) => latched.includes(s.id) && s.builds)

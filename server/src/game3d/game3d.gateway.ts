@@ -7,8 +7,9 @@ import {
   WebSocketGateway,
 } from "@nestjs/websockets"
 import type { Namespace, Socket } from "socket.io"
-import { NAMESPACE_3D, PROTOCOL_VERSION, type Join3DAck, type Join3DPayload } from "../../../shared/sim3d/protocol"
+import { NAMESPACE_3D, PROTOCOL_VERSION, type DevCommand, type Join3DAck, type Join3DPayload } from "../../../shared/sim3d/protocol"
 import { getFrontendUrl } from "../frontend-url"
+import { DevAccess } from "./dev.access"
 import { Rooms3DService, type Room3D } from "./rooms3d.service"
 
 type Socket3D = Socket & { data: { roomCode?: string; playerId?: string } }
@@ -17,7 +18,10 @@ type Socket3D = Socket & { data: { roomCode?: string; playerId?: string } }
 export class Game3DGateway implements OnGatewayInit, OnGatewayDisconnect {
   private namespace!: Namespace
 
-  constructor(private readonly rooms: Rooms3DService) {}
+  constructor(
+    private readonly rooms: Rooms3DService,
+    private readonly access: DevAccess,
+  ) {}
 
   public afterInit(namespace: Namespace): void {
     this.namespace = namespace
@@ -66,6 +70,21 @@ export class Game3DGateway implements OnGatewayInit, OnGatewayDisconnect {
   @SubscribeMessage("respawn")
   public respawn(@ConnectedSocket() client: Socket3D): void {
     if (client.data.roomCode) this.rooms.respawn(client.data.roomCode, client.id)
+  }
+
+  @SubscribeMessage("echo")
+  public echo(): true {
+    return true
+  }
+
+  @SubscribeMessage("dev")
+  public dev(@ConnectedSocket() client: Socket3D, @MessageBody() payload: { key?: unknown; command?: DevCommand }): { ok: boolean; error?: string } {
+    if (!this.access.allows(client.handshake.address, payload?.key)) return { ok: false, error: "Нет доступа" }
+    const code = client.data.roomCode
+    const command = payload.command
+    if (!code || !command || !this.rooms.dev(code, command)) return { ok: false, error: "Команда не выполнена" }
+    if (command.type === "warp" || command.type === "restart") this.namespace.to(code).emit("reload")
+    return { ok: true }
   }
 
   public handleDisconnect(client: Socket3D): void {

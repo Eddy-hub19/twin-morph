@@ -12,6 +12,7 @@ import {
   NAMESPACE_3D,
   PROTOCOL_VERSION,
   type ClientToServer3D,
+  type DevCommand,
   type Join3DAck,
   type ServerToClient3D,
 } from "@/shared/sim3d/protocol"
@@ -138,6 +139,10 @@ export class GameClient {
   private accumulator = 0
   private lastFrameAt = 0
   private detachInput: (() => void) | null = null
+  private frames = 0
+  private framesSince = performance.now()
+  private gpu = { geometries: 0, textures: 0, calls: 0 }
+  private resyncs = 0
   private resyncing = false
   private hud: HudState
   private hudListeners = new Set<() => void>()
@@ -180,6 +185,7 @@ export class GameClient {
     })
     this.socket.on("snapshot", (snapshot) => this.receive(snapshot))
     this.socket.on("replaced", () => this.setHud({ status: "replaced" }))
+    this.socket.on("reload", () => this.resync())
     this.lastStepAt = performance.now()
     this.timer = setInterval(() => this.pump(), (SIM_DT * 1000) / 2)
   }
@@ -199,6 +205,45 @@ export class GameClient {
 
   public requestRespawn(): void {
     this.socket?.emit("respawn")
+  }
+
+  private resync(): void {
+    if (this.resyncing) return
+    this.resyncing = true
+    this.resyncs += 1
+    this.socket?.emit("resync", (ack) => this.load(ack))
+  }
+
+  /** Команда разработчика; возвращает текст ошибки или null. */
+  public dev(key: string, command: DevCommand): Promise<string | null> {
+    return new Promise((resolve) => {
+      if (!this.socket?.connected) return resolve("Нет связи")
+      this.socket.timeout(4000).emit("dev", { key, command }, (error, ack) => resolve(error ? "Сервер не ответил" : ack.ok ? null : (ack.error ?? "Отказ")))
+    })
+  }
+
+  public countFrame(info: { memory: { geometries: number; textures: number }; render: { calls: number } }): void {
+    this.frames += 1
+    this.gpu = { geometries: info.memory.geometries, textures: info.memory.textures, calls: info.render.calls }
+  }
+
+  /** Строки для панели разработчика. */
+  public stats(): Promise<string> {
+    const now = performance.now()
+    const fps = Math.round((this.frames * 1000) / (now - this.framesSince))
+    this.frames = 0
+    this.framesSince = now
+    const lines = (ping: string) =>
+      [
+        `FPS ${fps} · ping ${ping}`,
+        `сеть: ${this.socket?.connected ? "есть" : "нет"} (${this.hud.status}), неподтверждённых ${this.pending.length}, resync ${this.resyncs}`,
+        `GPU: геометрий ${this.gpu.geometries}, текстур ${this.gpu.textures}, вызовов ${this.gpu.calls}`,
+        this.predicted ? `x ${this.predicted.x.toFixed(1)} y ${this.predicted.y.toFixed(1)} z ${this.predicted.z.toFixed(1)} · seed ${this.seed}` : "",
+      ].join("\n")
+    return new Promise((resolve) => {
+      if (!this.socket?.connected) return resolve(lines("—"))
+      this.socket.timeout(2000).emit("echo", (error) => resolve(lines(error ? "—" : `${Math.round(performance.now() - now)} мс`)))
+    })
   }
 
   private sessionId(): string {
@@ -296,9 +341,7 @@ export class GameClient {
       this.worldVersion += 1
     }
     if (snapshot.worldHash !== this.world.hash) {
-      if (this.resyncing) return
-      this.resyncing = true
-      this.socket?.emit("resync", (ack) => this.load(ack))
+      this.resync()
       return
     }
 

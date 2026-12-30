@@ -27,7 +27,17 @@ export type Join3DAck =
     }
   | { ok: false; error: string }
 
+/** Команды разработчика. Каждая проверяется сервером по ключу. */
+export type DevCommand =
+  | { type: "check" }
+  | { type: "warp"; levelId: string; checkpointId: string | null }
+  | { type: "restart" }
+  | { type: "morph" }
+
 export interface ClientToServer3D {
+  dev: (payload: { key: string; command: DevCommand }, ack: (response: { ok: boolean; error?: string }) => void) => void
+  /** Замер задержки. */
+  echo: (ack: () => void) => void
   join: (payload: Join3DPayload, ack: (response: Join3DAck) => void) => void
   input: (frames: InputFrame[]) => void
   emote: (emote: Emote) => void
@@ -37,6 +47,8 @@ export interface ClientToServer3D {
 }
 
 export interface ServerToClient3D {
+  /** Мир изменён не симуляцией: запросить полное состояние. */
+  reload: () => void
   snapshot: (snapshot: MatchSnapshot) => void
   /** Этим же sessionId вошли из другой вкладки. */
   replaced: () => void
