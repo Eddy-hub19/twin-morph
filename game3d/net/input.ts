@@ -11,7 +11,7 @@ export interface RawInput {
 /** Клавиатура + виртуальные кнопки, переведённые в мировые оси по камере. */
 export class InputController {
   private keys = new Set<string>()
-  private readonly touch = { x: 0, y: 0, up: 0, buttons: 0 }
+  private readonly touch = { x: 0, y: 0, up: 0, down: 0, buttons: 0 }
   private yaw = Math.PI / 2
 
   public readonly camera: CameraRig = {
@@ -27,6 +27,9 @@ export class InputController {
   }
   public setTouchUp(on: boolean): void {
     this.touch.up = on ? 1 : 0
+  }
+  public setTouchDown(on: boolean): void {
+    this.touch.down = on ? 1 : 0
   }
   public setTouchButton(mask: number, on: boolean): void {
     this.touch.buttons = on ? this.touch.buttons | mask : this.touch.buttons & ~mask
@@ -89,7 +92,7 @@ export class InputController {
       mx /= length
       mz /= length
     }
-    const my = Math.max(-1, Math.min(1, this.axis(["Space"], ["KeyC", "ShiftLeft"]) + this.touch.up + pad.up))
+    const my = Math.max(-1, Math.min(1, this.axis(["Space"], ["KeyC", "ShiftLeft"]) + this.touch.up - this.touch.down + pad.up))
     let buttons = this.touch.buttons | pad.buttons
     if (this.keys.has("KeyF")) buttons |= BUTTON_DIG
     if (this.keys.has("KeyE")) buttons |= BUTTON_INTERACT

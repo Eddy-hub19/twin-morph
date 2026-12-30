@@ -145,6 +145,48 @@ export function script(game: Pair, level: ComposedLevel, sectionId: string) {
       }
       assert.fail(`${label}: ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z, p.carrying]))}`)
     },
+    /** Плыть к точке по всем трём осям. */
+    swimOrder: (id: Id, target: Vec3, extra: Order = {}): Order => {
+      const me = player(id)
+      const dy = target.y - me.y
+      return { ...extra, steer: target, my: Math.abs(dy) < 0.05 ? 0 : Math.max(-1, Math.min(1, dy * 4)) }
+    },
+    near3: (id: Id, p: Vec3, radius = 0.45) => at(id, p, radius) && Math.abs(player(id).y - p.y) < 0.5,
+    swim: (a: Vec3, b: Vec3, label: string) => {
+      for (let i = 0; i < 900; i++) {
+        if (s.near3("a", a) && s.near3("b", b)) return
+        step(s.swimOrder("a", a), s.swimOrder("b", b))
+      }
+      assert.fail(`${label}: ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z, p.downed]))}`)
+    },
+    swimOne: (id: Id, p: Vec3, label: string, partner: Order = {}) => {
+      for (let i = 0; i < 900; i++) {
+        if (s.near3(id, p)) return
+        const mine = s.swimOrder(id, p)
+        step(...(id === "a" ? ([mine, partner] as const) : ([partner, mine] as const)))
+      }
+      assert.fail(`${label}: ${JSON.stringify(snapshot().players.map((o) => [o.x, o.y, o.z, o.downed]))}`)
+    },
+    /** id подплывает к опоре, цепляется и держится, пока выполняется body. */
+    cling: (id: Id, spot: Vec3, label: string, body: () => void) => {
+      for (let i = 0; i < 200; i++) step(...solo(id, s.swimOrder(id, spot)))
+      step(...solo(id, { buttons: BUTTON_INTERACT }))
+      assert.ok(player(id).bracing, `${label}: ${JSON.stringify(player(id))}`)
+      body()
+    },
+    /** Таранить рывком: один или оба игрока в одну и ту же точку. */
+    ram: (targets: Vec3[], done: () => boolean, label: string) => {
+      for (let i = 0; i < 600; i++) {
+        if (done()) return
+        const order = (target?: Vec3): Order => (target ? { steer: target, buttons: BUTTON_DIG } : {})
+        step(order(targets[0]), order(targets[1]))
+      }
+      assert.fail(`${label}: ${JSON.stringify(snapshot().players.map((p) => [p.x, p.y, p.z]))}`)
+    },
+    cocoon3: (a: Vec3, b: Vec3) => {
+      s.swim(a, b, "в кокон")
+      run({ buttons: BUTTON_INTERACT }, { buttons: BUTTON_INTERACT }, () => snapshot().phase === "morph", "кокон", 400)
+    },
     /** Оба в кокон и держать «действие». */
     cocoon: (a: Vec3, b: Vec3) => {
       s.both(a, b, "в кокон")

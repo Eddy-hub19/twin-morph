@@ -3,12 +3,14 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { ComposedLevel } from "../../shared/sim3d/levels/compose"
 import { anthill as anthillLevel } from "../../shared/sim3d/levels/anthill"
+import { deep as deepLevel } from "../../shared/sim3d/levels/deep"
 import { pond as pondLevel } from "../../shared/sim3d/levels/pond"
 import { roots as rootsLevel } from "../../shared/sim3d/levels/roots"
 import { SIM_HZ } from "../../shared/sim3d/physics"
 import { createPair, type Pair } from "./harness"
 import { script, type Scripts } from "./scripts/common"
 import { anthill } from "./scripts/anthill"
+import { deep } from "./scripts/deep"
 import { pond } from "./scripts/pond"
 import { roots } from "./scripts/roots"
 
@@ -16,6 +18,7 @@ const CHAPTERS: [ComposedLevel, Scripts][] = [
   [rootsLevel, roots],
   [anthillLevel, anthill],
   [pondLevel, pond],
+  [deepLevel, deep],
 ]
 
 const entry = (scripts: Scripts, id: string) => {
