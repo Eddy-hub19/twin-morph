@@ -114,7 +114,6 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
     unsubscribe() {
       unsubscribe();
       sun.shadow.dispose();
-      scenery.dispose();
     },
     update(cam: T.Camera, delta: number) {
       const dt = Math.min(delta, 0.1);
@@ -229,7 +228,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
         me.z,
       );
       updateObjects(frame, time, dt);
-      scenery.update(frame, time, dt);
+      scenery.update(frame, time);
       actors.forEach((a) => (a.root.visible = false));
       for (const p of frame.players) {
         const actor = actors[p.slot];
