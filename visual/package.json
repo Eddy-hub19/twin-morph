@@ -1,0 +1,6 @@
+{
+  "name": "twin-morph-visual",
+  "private": true,
+  "dependencies": {"three": "0.188.0"},
+  "devDependencies": {"@types/three": "0.188.0"}
+}
