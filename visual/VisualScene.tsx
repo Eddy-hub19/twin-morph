@@ -15,8 +15,9 @@ function motion(p: RenderPlayer): Motion {
   if (p.downed) return "damage";
   if (p.climbing) return "climb";
   if (p.carrying) return "carry";
-  if (p.swimming) return "swim";
   if (p.bracing) return "brace";
+  if (p.dashFor > 0) return "dash";
+  if (p.swimming) return "swim";
   if (p.form === "frog" && !p.grounded && p.vy > 0) return "jump";
   if (p.digging) return "dig";
   if (!p.grounded && p.vy < -0.5) return "fall";
@@ -33,7 +34,11 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
   const aims = [new T.Vector3(), new T.Vector3()];
   const updateObjects = objects(root, view);
   const actors = [0, 1].map((i) =>
-    twin(i, form === "frog" || form === "ant" ? form : "worm", 16),
+    twin(
+      i,
+      form === "fish" || form === "frog" || form === "ant" ? form : "worm",
+      16,
+    ),
   );
   actors.forEach((a) => root.add(a.root));
   const map = halo();
@@ -173,7 +178,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       const progress =
         frame.phase === "morph"
           ? frame.objects.morphProgress
-          : frame.phase === "complete" && form !== "frog"
+          : frame.phase === "complete" && form !== "fish"
             ? 1
             : 0;
       const glow = Math.sin(progress * Math.PI);
@@ -184,13 +189,28 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       const desired = projected.copy(me);
       const aspect = cam instanceof T.PerspectiveCamera ? cam.aspect : 1;
       if (other && Math.hypot(other.x - me.x, other.z - me.z) < 5)
-        desired.lerp(other, 0.28 * Math.min(1, aspect) * (1 - glow) + 0.5 * glow);
+        desired.lerp(
+          other,
+          0.28 * Math.min(1, aspect) * (1 - glow) + 0.5 * glow,
+        );
       else if (other && glow > 0) desired.lerp(other, 0.5 * glow);
       desired.y += 0.26 + glow * 0.44;
+      if (
+        "cinematic" in frame &&
+        frame.cinematic &&
+        typeof frame.cinematic === "object" &&
+        "focus" in frame.cinematic &&
+        "weight" in frame.cinematic
+      ) {
+        const cue = frame.cinematic as { focus: T.Vector3; weight: number };
+        desired.lerp(cue.focus, T.MathUtils.clamp(cue.weight, 0, 1));
+      }
       target.lerp(desired, 1 - Math.exp(-dt * 9));
       yaw = smooth(yaw, camera.getYaw(), dt, 9);
       const bearing = yaw + progress * Math.PI * 1.2;
-      const distance = (outdoor ? 6.4 : 5.35) * (1 + Math.max(0, 0.85 - aspect) * 0.65) - 1.7 * glow;
+      const distance =
+        (outdoor ? 6.4 : 5.35) * (1 + Math.max(0, 0.85 - aspect) * 0.65) -
+        1.7 * glow;
       cam.position.set(
         target.x - Math.sin(bearing) * distance * 0.65,
         target.y + distance * ((outdoor ? 0.77 : 0.78) - glow * 0.29),
@@ -205,7 +225,8 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
       motes.position.y += 0.16 * Math.sin(time * 0.6);
       ground(
         Math.min(view.world.size.y - 1, Math.max(0, Math.floor(me.y + 0.01))),
-        me.x, me.z,
+        me.x,
+        me.z,
       );
       updateObjects(frame, time, dt);
       scenery.update(frame, time, dt);
@@ -228,7 +249,7 @@ function createScene(root: T.Group, { view, camera }: VisualSceneProps) {
           {
             ...p,
             state,
-            pitch: Math.sign(p.vy),
+            pitch: p.form === "fish" ? p.vy : Math.sign(p.vy),
             target: aims[slot],
             extension: Math.sin((tongues[slot] / 0.45) * Math.PI),
             showSeed: false,
@@ -316,6 +337,11 @@ export function VisualScene(props: VisualSceneProps) {
         view.level.form === "worm" ? 0.104 : 0.061,
       ),
     });
+    if (view.level.form === "fish")
+      Object.assign(scene, {
+        background: new T.Color(0x0b395c),
+        fog: new T.FogExp2(0x0d5272, 0.095),
+      });
     const previous = { enabled: gl.shadowMap.enabled, type: gl.shadowMap.type };
     Object.assign(gl.shadowMap, { enabled: true, type: T.PCFShadowMap });
     const runtime = createScene(root, { view, camera });

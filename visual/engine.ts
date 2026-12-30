@@ -5,7 +5,8 @@ import { pond } from "./pond";
 import { dispose, type Pose } from "./kit";
 import { twin } from "./twin";
 
-export type Stage = "cave" | "garden" | "nest" | "nursery" | "store" | "pond";
+export type Stage =
+  "cave" | "garden" | "nest" | "nursery" | "store" | "pond" | "reef";
 export interface Frame {
   players: [Pose, Pose];
   focus: 0 | 1 | "pair";
@@ -18,7 +19,7 @@ export function createEngine(
 ) {
   const canvas = renderer.domElement;
   const scene = new T.Scene();
-  const inside = stage !== "garden" && stage !== "pond";
+  const inside = stage !== "garden" && stage !== "pond" && stage !== "reef";
   scene.background = new T.Color(inside ? 0x321e42 : 0xfff0ca);
   scene.fog = new T.FogExp2(
     inside ? 0x542e61 : 0xc0e9dc,
@@ -27,9 +28,47 @@ export function createEngine(
   const camera = new T.PerspectiveCamera(42, 1, 0.03, 44);
   const tunnel = stage === "cave" ? cave(scene, quality) : null;
   const plants =
-    stage !== "pond" && stage !== "cave" ? garden(scene, stage, quality) : null;
+    stage !== "pond" && stage !== "cave" && stage !== "reef"
+      ? garden(scene, stage, quality)
+      : null;
   const lake = stage === "pond" ? pond(scene, quality) : null;
-  const form = stage === "cave" ? "worm" : stage === "pond" ? "frog" : "ant";
+  const form =
+    stage === "reef"
+      ? "fish"
+      : stage === "cave"
+        ? "worm"
+        : stage === "pond"
+          ? "frog"
+          : "ant";
+  if (stage === "reef") {
+    scene.background = new T.Color(0x104772);
+    scene.fog = new T.FogExp2(0x137382, 0.094);
+    const floor = new T.Mesh(
+      new T.PlaneGeometry(30, 30),
+      new T.MeshStandardMaterial({ color: 0x458b92 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.54;
+    scene.add(floor);
+    const coral = new T.InstancedMesh(
+      new T.DodecahedronGeometry(1),
+      new T.MeshStandardMaterial({ color: 0xff9669 }),
+      180,
+    );
+    const dummy = new T.Object3D();
+    for (let i = 0; i < coral.count; i++) {
+      const h = 0.28 + Math.cos(i * 2) * 0.12;
+      dummy.position.set(
+        (i % 30) * 0.44 - 6,
+        -0.55 + h,
+        -2.2 - Math.floor(i / 30) * 0.54,
+      );
+      dummy.scale.set(0.25, h * (1 + Math.sin(i * 0.53)), 0.2);
+      dummy.updateMatrix();
+      coral.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(coral);
+  }
   const players = [0, 1].map((i) => twin(i, form, 16 + quality * 4));
   players.forEach((p) => scene.add(p.root));
   scene.add(

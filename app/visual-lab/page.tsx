@@ -12,6 +12,7 @@ const stages = {
   nursery: "Муравейник · личинки",
   store: "Муравейник · кладовая",
   pond: "Пруд",
+  reef: "Глубина",
 };
 const actions: Record<Stage, Motion[]> = {
   cave: [
@@ -46,7 +47,8 @@ const actions: Record<Stage, Motion[]> = {
   ],
   nursery: ["idle", "movement", "carry", "interaction", "morph"],
   store: ["idle", "movement", "carry", "interaction", "morph"],
-  pond: ["idle", "jump", "swim", "tongue"],
+  pond: ["idle", "jump", "swim", "tongue", "morph"],
+  reef: ["idle", "swim", "dash", "brace", "damage"],
 };
 const labels: Partial<Record<Motion, string>> = {
   idle: "Покой",
@@ -57,6 +59,8 @@ const labels: Partial<Record<Motion, string>> = {
   damage: "Удар",
   sleep: "Сон",
   morph: "Метаморфоза",
+  dash: "Рывок",
+  brace: "Удержание",
   sprint: "Бег",
   interaction: "Взаимодействие",
   fall: "Падение",
@@ -101,7 +105,7 @@ export default function Lab() {
       }
       elapsed += dt;
       const speed =
-        motion === "sprint"
+        motion === "sprint" || motion === "dash"
           ? 5
           : ["movement", "carry", "swim", "dig"].includes(motion)
             ? 2
@@ -119,7 +123,8 @@ export default function Lab() {
         state =
           h === 0 ? "land" : h === 1 ? (u < 0.76 ? "land" : "idle") : "jump";
       }
-      if (motion === "swim") y = -0.13;
+      if (motion === "swim")
+        y = stage === "reef" ? 0.34 * Math.sin(elapsed * 2) : -0.13;
       if (motion === "climb") y = 0.6 + 0.35 * Math.sin(elapsed * 2);
       if (motion === "fall") y = Math.max(0, 1.3 - u * u * 5);
       const pose: Pose = {
@@ -174,7 +179,9 @@ export default function Lab() {
           onChange={(e) => {
             const next = e.target.value as Stage;
             setStage(next);
-            setMotion(next === "pond" ? "idle" : "movement");
+            setMotion(
+              next === "pond" ? "idle" : next === "reef" ? "swim" : "movement",
+            );
           }}
         >
           {Object.entries(stages).map(([value, label]) => (

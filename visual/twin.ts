@@ -1,6 +1,7 @@
 import * as T from "three";
 import { ant } from "./ant";
 import { wormRig } from "./worm";
+import { fish } from "./fish";
 import { frog } from "./frog";
 import {
   ball,
@@ -19,17 +20,24 @@ export const duration = 8;
 export function twin(slot: number, form: Species, detail: number) {
   const root = new T.Group();
   const pivot = group(root);
-  const type = form === "worm" ? wormRig : form === "frog" ? frog : ant;
-  const model = type(
-    form === "frog" ? [0x72c856, 0x35baa2][slot] : colors[slot],
-    detail,
-  );
-  const next =
-    form === "worm"
-      ? ant(colors[slot], detail)
-      : form === "ant"
-        ? frog([0x72c856, 0x35baa2][slot], detail)
-        : null;
+  const models = { worm: wormRig, ant, frog, fish };
+  const palettes = {
+    worm: colors,
+    ant: colors,
+    frog: [0x72c856, 0x35baa2],
+    fish: [0xfa7147, 0x43c9e4],
+  };
+  const model = models[form](palettes[form][slot], detail);
+  const future = {
+    worm: "ant",
+    ant: "frog",
+    frog: "fish",
+    fish: null,
+  } as const;
+  const nextForm = future[form];
+  const next = nextForm
+    ? models[nextForm](palettes[nextForm][slot], detail)
+    : null;
   pivot.add(model.root);
   if (next) pivot.add(next.root);
   const map = halo();
@@ -105,7 +113,7 @@ export function twin(slot: number, form: Species, detail: number) {
       pivot.rotation.y = yaw;
       const glow = Math.sin(progress * Math.PI);
       const emerge = T.MathUtils.smoothstep(progress, 0.44, 0.69);
-      const shrink = T.MathUtils.smoothstep(progress, 0.29, 0.54);
+      const shrink = next ? T.MathUtils.smoothstep(progress, 0.29, 0.54) : 0;
       pivot.position.y = glow * 0.54;
       pivot.rotation.y += progress * Math.PI * 2;
       model.root.visible = shrink < 1;
@@ -118,7 +126,8 @@ export function twin(slot: number, form: Species, detail: number) {
       }
       brace.visible = p.state === "brace";
       seed.visible = p.state === "carry" && p.showSeed !== false;
-      shadow.visible = p.state !== "climb" && p.state !== "swim";
+      shadow.visible =
+        p.state !== "climb" && p.state !== "swim" && p.state !== "dash";
       sleep = smooth(sleep, Number(p.state === "sleep"), dt);
       for (const mat of materials) {
         const transparent = sleep > 0.01;

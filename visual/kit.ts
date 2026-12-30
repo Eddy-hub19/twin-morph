@@ -1,10 +1,11 @@
 import * as T from "three";
-export type Species = "worm" | "ant" | "frog";
+export type Species = "worm" | "ant" | "frog" | "fish";
 export type Motion =
   | "idle"
   | "movement"
   | "sprint"
   | "dig"
+  | "dash"
   | "interaction"
   | "damage"
   | "morph"
